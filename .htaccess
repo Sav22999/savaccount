@@ -1,0 +1,54 @@
+# SavAccount — savaccount.eu (Aruba, Apache)
+Options -Indexes
+DirectoryIndex index.html
+
+# Settings, repository and editor files are never served
+RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests)(/|$)
+<FilesMatch "^\.(?!well-known)|\.(md|sh|sql|log|bak|ini|env)$|^gateway-config.*\.php$|~$">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # One address, always https. Aruba's proxy already sends every visitor to https://www: never redirect to the bare
+  # domain here, it would loop
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://www.savaccount.eu%{REQUEST_URI} [L,R=301]
+  RewriteCond %{HTTP_HOST} ^savaccount\.eu$ [NC]
+  RewriteRule ^ https://www.savaccount.eu%{REQUEST_URI} [L,R=301]
+  # PHP does not get the Authorization header by itself on some setups
+  RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  # The gateway to the API
+  RewriteRule ^(api/.+|oauth/(token|userinfo|revoke|jwks)|\.well-known/(openid-configuration|oauth-authorization-server))$ gateway.php [L]
+  # The pages of the site: one HTML file
+  RewriteRule ^(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|admin|admin/users|privacy|terms|developers)/?$ index.html [L]
+</IfModule>
+ErrorDocument 404 /index.html
+
+<IfModule mod_headers.c>
+  Header always set Strict-Transport-Security "max-age=31536000"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set X-Frame-Options "DENY"
+  Header always set Referrer-Policy "no-referrer"
+  Header always set Cross-Origin-Opener-Policy "same-origin"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-write=(self)"
+  # The pages only run the scripts of this site. Logos of the services are https pictures.
+  <FilesMatch "\.html$">
+    Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+    Header set Cache-Control "private, no-cache"
+  </FilesMatch>
+  <FilesMatch "\.(js|css|svg|json)$">
+    Header set Cache-Control "private, no-cache"
+  </FilesMatch>
+</IfModule>
+<IfModule mod_mime.c>
+  AddType application/javascript .js
+  AddType image/svg+xml .svg
+</IfModule>

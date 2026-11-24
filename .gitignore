@@ -1,0 +1,7 @@
+.idea/
+.claude/
+.agent/
+.DS_Store
+
+# Key of the gateway: never commit it (template: gateway-config-sample.php)
+gateway-config.php

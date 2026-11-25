@@ -39,12 +39,12 @@ function setLang(l) {
 }
 
 const tools = () => html`<sav-theme-choice icons-only size="sm" label="${t('theme')}" value="${window.Sav?.getMode?.() || 'auto'}"></sav-theme-choice>
-  <sav-button size="sm" appearance="ghost" variant="neutral" data-lang lang="${document.documentElement.lang === 'it' ? 'en' : 'it'}" label="${document.documentElement.lang === 'it' ? 'English' : 'Italiano'}">${document.documentElement.lang === 'it' ? 'EN' : 'IT'}</sav-button>`;
+  <sav-language-choice class="lang" size="sm" include="it-IT,en-GB" native-names no-code sheet-on-mobile aria-label="${t('language')}" value="${document.documentElement.lang === 'en' ? 'en-GB' : 'it-IT'}"></sav-language-choice>`;
 
 const header = (path) => html`<a class="skip" href="#main">${t('skip')}</a><header class="top"><a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="32" height="32"><span>Sav<b>Account</b></span></a>
   <div class="top-actions">${tools()}${state.user
-    ? html`<sav-button size="sm" appearance="ghost" variant="neutral" data-logout><sav-icon slot="prefix" name="log-out"></sav-icon><span class="hide-sm">${t('logout')}</span></sav-button>`
-    : path === '/login' ? '' : html`<sav-button size="sm" href="/login">${t('login')}</sav-button>`}</div></header>`;
+    ? html`<sav-button size="sm" appearance="ghost" variant="neutral" label="${t('logout')}" data-logout><sav-icon slot="prefix" name="log-out"></sav-icon><span class="hide-sm">${t('logout')}</span></sav-button>`
+    : path === '/login' ? '' : html`<sav-button size="sm" href="/login" label="${t('login')}"><sav-icon slot="prefix" name="log-in"></sav-icon><span class="hide-sm">${t('login')}</span></sav-button>`}</div></header>`;
 
 const footer = () => html`<footer class="foot"><nav><a href="/privacy">${t('privacy')}</a><a href="/terms">${t('terms')}</a><a href="/developers">${t('developers')}</a></nav><span>${t('by')} <a href="https://www.saveriomorelli.com" rel="noopener">Saverio Morelli</a></span></footer>`;
 
@@ -93,7 +93,13 @@ function wire() {
     window.Sav.setMode(v);
     try { localStorage.setItem('sva-mode', v); } catch (x) { /* no storage */ }
   }));
-  $('[data-lang]')?.addEventListener('click', () => { setLang(document.documentElement.lang === 'it' ? 'en' : 'it'); route(); });
+  $('.lang')?.removeAttribute('searchable'); // the component turns it on by itself: two languages need no search
+  $('.lang')?.addEventListener('change', (e) => {
+    const l = String(e.target.value || '').slice(0, 2);
+    if (!['it', 'en'].includes(l) || l === document.documentElement.lang) return;
+    setLang(l);
+    setTimeout(route, 0); // the choice closes its list first
+  });
   $('[data-logout]')?.addEventListener('click', async () => {
     try { await api('auth.logout', {}); } catch (e) { /* already out */ }
     state.user = null; state.csrf = '';

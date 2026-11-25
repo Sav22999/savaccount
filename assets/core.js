@@ -188,3 +188,12 @@ async function mfaDialog(mfa) {
 export const lang = () => document.documentElement.lang;
 export const date = (iso) => (iso ? new Date(iso).toLocaleDateString(lang(), { day: 'numeric', month: 'long', year: 'numeric' }) : '—');
 export const dateTime = (iso) => (iso ? new Date(iso).toLocaleString(lang(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '—');
+
+/** Saves a text as a file, made in the browser: nothing is sent anywhere. */
+export function saveFile(name, text, type) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type }));
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}

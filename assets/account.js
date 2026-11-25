@@ -1,6 +1,6 @@
 // SavAccount — the account: profile, addresses, security, services, activity.
 import { t, has } from './i18n.js';
-import { html, render, $, $$, api, state, toast, onSubmit, act, dialog, confirmBox, withSudo, sudoDialog, resend, date, dateTime, refreshMe, safeUrl, esc } from './core.js';
+import { html, render, $, $$, api, state, toast, onSubmit, act, dialog, confirmBox, withSudo, sudoDialog, resend, date, dateTime, refreshMe, safeUrl, esc, saveFile } from './core.js';
 import { qrSvg } from './qr.js';
 import { logo } from './oauth.js';
 
@@ -23,10 +23,7 @@ export async function profileView(el, { go }) {
   onSubmit($('form', el), async (d) => { await api('profile.save', d); window.dispatchEvent(new CustomEvent('sva-lang', { detail: d.locale })); toast(t('saved')); });
   $('[data-export]', el).addEventListener('click', (e) => act(e.currentTarget, async () => {
     const r = await withSudo(() => api('account.export', {}));
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([JSON.stringify(r.data, null, 2)], { type: 'application/json' }));
-    a.download = 'savaccount.json'; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    saveFile('savaccount.json', JSON.stringify(r.data, null, 2), 'application/json');
   }));
   $('[data-delete]', el).addEventListener('click', (e) => act(e.currentTarget, async () => {
     await sudoDialog({
@@ -76,7 +73,12 @@ async function showRecovery(codes) {
     await dialog({
       label: t('recovery_title'), ok: t('recovery_saved'), cancel: false,
       body: html`<sav-alert variant="warning">${t('recovery_once')}</sav-alert><ul class="codes">${codes.map((c) => html`<li><code>${c}</code></li>`)}</ul>
-        <div class="actions start"><sav-copy-button value="${codes.join('\n')}" copy-label="${t('copy')}" success-label="${t('copied')}">${t('copy')}</sav-copy-button></div>`,
+        <div class="actions start"><sav-copy-button value="${codes.join('\n')}" copy-label="${t('copy')}" success-label="${t('copied')}">${t('copy')}</sav-copy-button>
+          <sav-button type="button" size="sm" appearance="outline" variant="neutral" data-txt><sav-icon slot="prefix" name="download"></sav-icon>${t('download_txt')}</sav-button></div>`,
+      setup: (d) => $('[data-txt]', d).addEventListener('click', () => {
+        const text = [t('recovery_file', { email: state.user.email, date: date(new Date().toISOString()) }), t('recovery_file_note'), '', ...codes, ''].join('\r\n');
+        saveFile(t('recovery_filename'), text, 'text/plain;charset=utf-8');
+      }),
     });
   } catch (e) { /* closed with the X */ }
 }

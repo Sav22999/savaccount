@@ -3,5 +3,8 @@
 .agent/
 .DS_Store
 
-# Key of the gateway: never commit it (template: gateway-config-sample.php)
+# Database, SMTP and encryption keys: never commit them (template: server/credentials-sample.php)
+credentials.php
 gateway-config.php
+*.sql
+*.log

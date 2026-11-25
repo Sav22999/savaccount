@@ -9,17 +9,37 @@ One account to sign in to many services, deciding what each one gets: an OpenID 
 | --- | --- |
 | `index.html`, `assets/` | The site: plain JavaScript modules, no build step, Italian and English |
 | `assets/vendor/` | [SavComponents](https://savcomponents.com) 1.0.0 (Tilt style) and its icons, copied here so the pages only run scripts of this domain |
-| `gateway.php` | Forwards `/api/*`, `/oauth/*` and `/.well-known/*` to the API on saveriomorelli.com; keeps the session in a HttpOnly cookie |
-| `gateway-config.php` | Git-ignored; template in `gateway-config-sample.php` |
+| `api.php` | The only entrance to the server: `/api/*`, `/oauth/*`, `/.well-known/*`, `/cron/cleanup`. Session in a HttpOnly cookie, cross-site requests refused |
+| `server/` | Code and settings, never served: accounts, two-step verification, services, OpenID Connect. `server/tests/` has the end-to-end test |
+| `server/credentials.php` | Git-ignored; template in `server/credentials-sample.php` |
+| `button/v1/` | The "Continue with SavAccount" button for other sites: web component and SVG pictures. Keep v1 compatible: other sites load it |
+| `assets/examples/` | The code shown on /docs, tested as it is |
 | `.htaccess` | Routes, https, Content-Security-Policy |
 
-The API is in another repository: saveriomorelli.com, `projects/savaccount`.
+The database is shared with saveriomorelli.com (tables `sva_`).
+
+## Going live
+
+1. Copy `server/credentials-sample.php` to `server/credentials.php` and fill it in. Back up `$secret_key`: without it no password works.
+2. Set `$enabled = true` and upload. The tables are created by the first request.
+3. Register with a master address, turn on two-step verification, create the services in the panel.
+4. Once a day: `GET /cron/cleanup` with the header `X-Cron-Key` (saveriomorelli.com's clean-up does it).
+
+## Security choices
+
+- Passwords: Argon2id over an HMAC with a key outside the database; leaked passwords refused.
+- Sessions, links, codes, OAuth tokens and client secrets are stored only as hashes. Authenticator secrets and the RSA signing key are encrypted (AES-256-GCM).
+- Email codes: 6 digits, 15 minutes, 5 attempts, counted before they are compared. Links do nothing until confirmed.
+- The answers do not tell whether an address has an account. Sensitive actions ask for the password (and second step) again.
+- OpenID Connect: code flow only, PKCE S256 for everyone, exact redirect addresses, rotating refresh tokens with reuse detection, pairwise identifiers, consent always asked.
+- Administrators must have two-step verification on.
+
+Rotating the signing key: set `retired_at = UTC_TIMESTAMP()` on its row in `sva_signing_keys`; a new one is made at the next sign-in.
 
 ## Use it in a service
 
-Discovery: `https://www.savaccount.eu/.well-known/openid-configuration`. Authorization code flow with PKCE (S256).
-See https://www.savaccount.eu/developers.
+https://www.savaccount.eu/docs
 
 ## Secrets
 
-Never commit `gateway-config.php`. Check what a commit would add before committing.
+Never commit `server/credentials.php`. Check what a commit would add before committing.

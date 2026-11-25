@@ -1,10 +1,10 @@
 # SavAccount — savaccount.eu (Aruba, Apache)
-Options -Indexes
+Options -Indexes -MultiViews
 DirectoryIndex index.html
 
-# Settings, repository and editor files are never served
-RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests)(/|$)
-<FilesMatch "^\.(?!well-known)|\.(md|sh|sql|log|bak|ini|env)$|^gateway-config.*\.php$|~$">
+# Server code and settings, repository and editor files are never served
+RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests|server)(/|$)
+<FilesMatch "^\.(?!well-known)|\.(md|sh|sql|log|bak|ini|env)$|^credentials.*\.php$|^gateway-config.*\.php$|~$">
   <IfModule mod_authz_core.c>
     Require all denied
   </IfModule>
@@ -25,10 +25,10 @@ RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests)(/|$)
   RewriteRule ^ https://www.savaccount.eu%{REQUEST_URI} [L,R=301]
   # PHP does not get the Authorization header by itself on some setups
   RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
-  # The gateway to the API
-  RewriteRule ^(api/.+|oauth/(token|userinfo|revoke|jwks)|\.well-known/(openid-configuration|oauth-authorization-server))$ gateway.php [L]
+  # The server
+  RewriteRule ^(api/.+|cron/cleanup|oauth/(token|userinfo|revoke|jwks)|\.well-known/(openid-configuration|oauth-authorization-server))$ api.php [L]
   # The pages of the site: one HTML file
-  RewriteRule ^(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|admin|admin/users|privacy|terms|developers)/?$ index.html [L]
+  RewriteRule ^(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|admin|admin/users|privacy|terms|docs|developers)/?$ index.html [L]
 </IfModule>
 ErrorDocument 404 /index.html
 
@@ -44,9 +44,15 @@ ErrorDocument 404 /index.html
     Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self'; style-src-attr 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     Header set Cache-Control "private, no-cache"
   </FilesMatch>
-  <FilesMatch "\.(js|css|svg|json)$">
+  <FilesMatch "\.(js|css|svg|json|txt)$">
     Header set Cache-Control "private, no-cache"
   </FilesMatch>
+  # The button is loaded by other sites
+  <If "%{REQUEST_URI} =~ m#^/button/#">
+    Header set Cache-Control "public, max-age=3600"
+    Header always set Access-Control-Allow-Origin "*"
+    Header always set Cross-Origin-Resource-Policy "cross-origin"
+  </If>
 </IfModule>
 <IfModule mod_mime.c>
   AddType application/javascript .js

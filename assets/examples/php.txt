@@ -1,0 +1,40 @@
+<?php
+// login.php — "Continue with SavAccount" in plain PHP 8, no libraries. Register https://example.com/login.php as redirect address.
+const ISSUER = 'https://www.savaccount.eu';
+const CLIENT_ID = 'YOUR_CLIENT_ID';
+const REDIRECT_URI = 'https://example.com/login.php';
+$secret = getenv('SAVACCOUNT_SECRET'); // never in the code, never in the browser
+
+session_set_cookie_params(['httponly' => true, 'secure' => true, 'samesite' => 'Lax']);
+session_start();
+$b64 = fn(string $bin) => rtrim(strtr(base64_encode($bin), '+/', '-_'), '=');
+
+if (!isset($_GET['code']) && !isset($_GET['error'])) {                    // 1. go to SavAccount
+    $f = $_SESSION['savaccount'] = ['state' => $b64(random_bytes(32)), 'nonce' => $b64(random_bytes(32)), 'verifier' => $b64(random_bytes(48))];
+    header('Location: ' . ISSUER . '/authorize?' . http_build_query([
+        'response_type' => 'code', 'client_id' => CLIENT_ID, 'redirect_uri' => REDIRECT_URI, 'scope' => 'openid profile email',
+        'state' => $f['state'], 'nonce' => $f['nonce'],
+        'code_challenge' => $b64(hash('sha256', $f['verifier'], true)), 'code_challenge_method' => 'S256',
+    ]));
+    exit;
+}
+
+$f = $_SESSION['savaccount'] ?? null;                                      // 2. back from SavAccount
+unset($_SESSION['savaccount']);                                            // every answer works once
+if (!$f || !hash_equals($f['state'], (string)($_GET['state'] ?? '')) || ($_GET['iss'] ?? '') !== ISSUER) { http_response_code(400); exit('Invalid answer'); }
+if (isset($_GET['error'])) { header('Location: /?login=cancelled'); exit; }
+
+$ch = curl_init(ISSUER . '/oauth/token');                                  // 3. swap the code for the tokens
+curl_setopt_array($ch, [
+    CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 10, CURLOPT_USERPWD => CLIENT_ID . ':' . $secret,
+    CURLOPT_POSTFIELDS => http_build_query(['grant_type' => 'authorization_code', 'code' => (string)$_GET['code'], 'redirect_uri' => REDIRECT_URI, 'code_verifier' => $f['verifier']]),
+]);
+$tokens = json_decode((string)curl_exec($ch), true);
+
+// 4. The ID token comes straight from the issuer over https: check its claims
+$claims = json_decode((string)base64_decode(strtr(explode('.', $tokens['id_token'] ?? '')[1] ?? '', '-_', '+/')), true);
+if (!$claims || $claims['iss'] !== ISSUER || $claims['aud'] !== CLIENT_ID || $claims['exp'] < time() || !hash_equals($f['nonce'], $claims['nonce'] ?? '')) { http_response_code(400); exit('Invalid token'); }
+
+session_regenerate_id(true);                                               // 5. signed in
+$_SESSION['user'] = ['id' => $claims['sub'], 'name' => $claims['name'], 'email' => $claims['email']]; // recognise people by sub, never by email
+header('Location: /');

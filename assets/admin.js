@@ -13,8 +13,8 @@ async function secretBox(clientId, secret) {
     await dialog({
       label: t('svc_secret'), ok: t('recovery_saved'), cancel: false,
       body: html`<sav-alert variant="warning">${t('svc_secret_once')}</sav-alert>
-        <div class="key"><span class="muted small">client_id</span><code>${clientId}</code><sav-copy-button value="${clientId}" size="sm" copy-label="${t('copy')}"></sav-copy-button></div>
-        <div class="key"><span class="muted small">client_secret</span><code>${secret}</code><sav-copy-button value="${secret}" size="sm" copy-label="${t('copy')}"></sav-copy-button></div>`,
+        <div class="keys"><div class="key"><span class="muted small">client_id</span><code>${clientId}</code><sav-copy-button value="${clientId}" size="sm" copy-label="${t('copy')}"></sav-copy-button></div>
+        <div class="key"><span class="muted small">client_secret</span><code>${secret}</code><sav-copy-button value="${secret}" size="sm" copy-label="${t('copy')}"></sav-copy-button></div></div>`,
     });
   } catch (e) { /* closed with the X */ }
 }

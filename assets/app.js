@@ -5,7 +5,8 @@ import { loginView, registerView, forgotView, resetView, linkView, remembered } 
 import { authorizeView, logoutView } from './oauth.js';
 import { profileView, emailsView, securityView, appsView, activityView } from './account.js';
 import { servicesView, usersView } from './admin.js';
-import { landingView, privacyView, termsView, developersView, notFoundView } from './pages.js';
+import { docsView } from './docs.js';
+import { landingView, privacyView, termsView, notFoundView } from './pages.js';
 
 const app = document.getElementById('app');
 
@@ -18,7 +19,7 @@ const ROUTES = {
   '/account': [profileView, 'account', 'nav_profile', 'user-round'], '/emails': [emailsView, 'account', 'nav_emails', 'at-sign'], '/security': [securityView, 'account', 'nav_security', 'shield-check'],
   '/apps': [appsView, 'account', 'nav_apps', 'blocks'], '/activity': [activityView, 'account', 'nav_activity', 'activity'],
   '/admin': [servicesView, 'admin', 'nav_admin', 'settings'], '/admin/users': [usersView, 'admin', 'nav_users', 'users'],
-  '/privacy': [privacyView, 'public', 'privacy'], '/terms': [termsView, 'public', 'terms'], '/developers': [developersView, 'public', 'developers'],
+  '/privacy': [privacyView, 'public', 'privacy'], '/terms': [termsView, 'public', 'terms'], '/docs': [docsView, 'wide', 'docs'],
 };
 
 // the secret of an email link leaves the address bar (and the history) as soon as it is read
@@ -46,29 +47,37 @@ const header = (path) => html`<a class="skip" href="#main">${t('skip')}</a><head
     ? html`<sav-button size="sm" appearance="ghost" variant="neutral" label="${t('logout')}" data-logout><sav-icon slot="prefix" name="log-out"></sav-icon><span class="hide-sm">${t('logout')}</span></sav-button>`
     : path === '/login' ? '' : html`<sav-button size="sm" href="/login" label="${t('login')}"><sav-icon slot="prefix" name="log-in"></sav-icon><span class="hide-sm">${t('login')}</span></sav-button>`}</div></header>`;
 
-const footer = () => html`<footer class="foot"><nav><a href="/privacy">${t('privacy')}</a><a href="/terms">${t('terms')}</a><a href="/developers">${t('developers')}</a></nav><span>${t('by')} <a href="https://www.saveriomorelli.com" rel="noopener">Saverio Morelli</a></span></footer>`;
+const footer = () => html`<footer class="foot"><nav><a href="/privacy">${t('privacy')}</a><a href="/terms">${t('terms')}</a><a href="/docs">${t('docs')}</a></nav><span>${t('by')} <a href="https://www.saveriomorelli.com" rel="noopener">Saverio Morelli</a></span></footer>`;
 
 function nav(path) {
-  const item = ([p, r]) => html`<a href="${p}" ${p === path ? html`aria-current="page"` : ''}><sav-icon name="${r[3]}"></sav-icon><span>${t(r[2])}</span></a>`;
+  const item = ([p, r]) => html`<a href="${p}" class="${p === '/admin/users' ? 'only-wide' : ''}" ${p === path ? html`aria-current="page"` : p === '/admin' && path.startsWith('/admin') ? html`data-near` : ''}><sav-icon name="${r[3]}"></sav-icon><span class="long">${t(r[2])}</span><span class="short" aria-hidden="true">${t('short_' + r[2])}</span></a>`;
   const list = (kind) => Object.entries(ROUTES).filter(([, r]) => r[1] === kind).map(item);
   return html`<nav class="side" aria-label="${t('nav_label')}">${list('account')}${state.user.admin ? html`<hr>${list('admin')}` : ''}</nav>`;
 }
 
-let turn = 0;
+/** Phones: the administrators' pages share one place in the bottom bar, so they get a switch on top. */
+function adminTabs(path) {
+  return html`<nav class="switch" aria-label="${t('nav_admin')}">${Object.entries(ROUTES).filter(([, r]) => r[1] === 'admin').map(([p, r]) => html`<a href="${p}" ${p === path ? html`aria-current="page"` : ''}>${t(r[2])}</a>`)}</nav>`;
+}
+
+let turn = 0, shown = '';
 export async function route() {
   const mine = ++turn;
+  shown = location.pathname + location.search;
   let path = location.pathname.replace(/\/+$/, '') || '/';
   const [view, kind, title] = ROUTES[path] || [notFoundView, 'public', 'not_found'];
   if (!state.loaded) { try { await refreshMe(); } catch (e) { if (!(e instanceof ApiError)) throw e; state.loaded = true; state.down = e.text; } }
   if (mine !== turn) return;
+  if (path === '/developers') return go('/docs', true);
   if (path === '/' && state.user) return go('/account', true);
   const inside = kind === 'account' || kind === 'admin';
   if (inside && !state.user) return go('/login', true);
   if (kind === 'admin' && !state.user.admin) return go('/account', true);
   if (['/login', '/register'].includes(path) && state.user) return go(remembered(), true);
   document.title = path === '/' ? 'SavAccount' : `${t(title)} · SavAccount`;
+  app.className = inside ? 'has-bar' : '';
   render(app, html`${kind === 'bare' ? html`<div class="corner">${tools()}</div>` : header(path)}
-    <div class="${inside ? 'shell' : 'page'}">${inside ? nav(path) : ''}<main id="main" tabindex="-1" class="${kind}"><div class="wait"><sav-spinner></sav-spinner><span class="sr">${t('loading')}</span></div></main></div>${footer()}`);
+    <div class="${inside ? 'shell' : 'page'}">${inside ? nav(path) : ''}${kind === 'admin' ? adminTabs(path) : ''}<main id="main" tabindex="-1" class="${kind}"><div class="wait"><sav-spinner></sav-spinner><span class="sr">${t('loading')}</span></div></main></div>${footer()}`);
   wire();
   const el = $('#main');
   const done = async () => { await refreshMe(); go(remembered(), true); };
@@ -84,7 +93,6 @@ export async function route() {
     if (!(e instanceof ApiError)) console.error(e);
     render(el, html`<section class="panel layered center"><sav-alert variant="danger">${e.shown || (e instanceof ApiError ? e.text : errorText('server'))}</sav-alert><sav-button href="/" appearance="outline" variant="neutral">${t('home')}</sav-button></section>`);
   }
-  if (inside && matchMedia('(min-width: 821px)').matches === false) $('.side a[aria-current]')?.scrollIntoView({ inline: 'center', block: 'nearest' });
 }
 
 function wire() {
@@ -108,7 +116,8 @@ function wire() {
 }
 
 window.addEventListener('sva-lang', (e) => { if (e.detail !== document.documentElement.lang) { setLang(e.detail); route(); } });
-window.addEventListener('popstate', route);
+// a jump to a section (#…) of the page already shown does not draw it again
+window.addEventListener('popstate', () => { if (location.hash && location.pathname + location.search === shown) return; route(); });
 
 // links inside the site do not reload the page (sav-button with href draws its <a> in the shadow root: composedPath sees it)
 document.addEventListener('click', (e) => {
@@ -119,5 +128,12 @@ document.addEventListener('click', (e) => {
   e.preventDefault();
   go(a.pathname + a.search).then(() => { window.scrollTo(0, 0); $('#main')?.focus({ preventScroll: true }); });
 });
+
+// phones: the notices come from the top, the bottom has the bar and the keyboard
+const phone = matchMedia('(max-width: 820px)');
+const placeToasts = () => { if (window.Sav?.toast) window.Sav.toast.placement = phone.matches ? 'top-center' : 'bottom-end'; };
+phone.addEventListener('change', placeToasts);
+window.addEventListener('DOMContentLoaded', placeToasts);
+placeToasts();
 
 if (window.customElements?.get('sav-button')) route(); else window.addEventListener('DOMContentLoaded', route);

@@ -1,4 +1,4 @@
-// SavAccount — public pages: landing, privacy, terms, developers, not found.
+// SavAccount — public pages: landing, privacy, terms, not found.
 import { t } from './i18n.js';
 import { html, render, lang } from './core.js';
 
@@ -50,29 +50,6 @@ export function termsView(el) {
     ['Connected services', 'Each service is responsible for how it uses the data you share with it, under its own terms.'],
     ['Closing', 'You can delete the account at any time from your profile. Should the project close, you will be told by email in advance.'],
   ]);
-}
-
-export function developersView(el) {
-  const it = lang() === 'it', o = location.origin;
-  const code = (s) => html`<pre><code>${s}</code></pre>`;
-  render(el, html`<article class="doc"><h1>${t('developers')}</h1>
-    <p>${it ? 'SavAccount è un provider OpenID Connect: si usa con qualsiasi libreria OIDC. Serve un client_id, creato da un amministratore in «Gestione servizi».' : 'SavAccount is an OpenID Connect provider: it works with any OIDC library. You need a client_id, created by an administrator under “Manage services”.'}</p>
-    <h2>Discovery</h2>${code(`${o}/.well-known/openid-configuration`)}
-    <h2>${it ? '1. Manda l’utente su SavAccount' : '1. Send the user to SavAccount'}</h2>
-    ${code(`GET ${o}/authorize
-  ?response_type=code
-  &client_id=CLIENT_ID
-  &redirect_uri=https://example.com/callback
-  &scope=openid profile email
-  &state=RANDOM&nonce=RANDOM
-  &code_challenge=BASE64URL(SHA256(code_verifier))&code_challenge_method=S256`)}
-    <p>${it ? 'PKCE (S256) è obbligatorio per tutti. Al ritorno verifica state e iss.' : 'PKCE (S256) is required for everyone. On return, check state and iss.'}</p>
-    <h2>${it ? '2. Scambia il codice, dal server' : '2. Exchange the code, from the server'}</h2>
-    ${code(`curl ${o}/oauth/token -u CLIENT_ID:CLIENT_SECRET \\
-  -d grant_type=authorization_code -d code=CODE \\
-  -d redirect_uri=https://example.com/callback -d code_verifier=VERIFIER`)}
-    <p>${it ? 'Verifica l’ID token: firma RS256 (chiavi in /oauth/jwks), iss, aud, exp, nonce. Identifica l’utente con sub, mai con l’email: può cambiare.' : 'Check the ID token: RS256 signature (keys at /oauth/jwks), iss, aud, exp, nonce. Identify the user by sub, never by email: it can change.'}</p>
-    <h2>Scope</h2><ul><li><code>openid</code> — sub</li><li><code>profile</code> — name, given_name, family_name, nickname, locale</li><li><code>email</code> — email, email_verified</li><li><code>birthdate</code> — birthdate</li><li><code>offline_access</code> — refresh token (${it ? '60 giorni, ruota a ogni uso' : '60 days, rotates at every use'})</li></ul></article>`);
 }
 
 export function notFoundView(el) {

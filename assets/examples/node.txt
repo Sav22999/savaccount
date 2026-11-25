@@ -1,0 +1,56 @@
+// server.mjs — "Continue with SavAccount" in Node 18+, no libraries. Register https://example.com/callback as redirect address.
+import { createServer } from 'node:http';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+
+const ISSUER = 'https://www.savaccount.eu';
+const CLIENT_ID = 'YOUR_CLIENT_ID';
+const REDIRECT_URI = 'https://example.com/callback';
+const SECRET = process.env.SAVACCOUNT_SECRET; // never in the code, never in the browser
+
+const random = (n = 32) => randomBytes(n).toString('base64url');
+const same = (a, b) => typeof a === 'string' && typeof b === 'string' && a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+const sessions = new Map(); // keep them in your database instead
+const cookie = (id) => `sid=${id}; Path=/; HttpOnly; Secure; SameSite=Lax`;
+
+createServer(async (req, res) => {
+  const url = new URL(req.url, REDIRECT_URI);
+  const sid = /(?:^|; )sid=([\w-]{43})/.exec(req.headers.cookie ?? '')?.[1];
+  const session = sessions.get(sid);
+  const go = (to, headers = {}) => res.writeHead(302, { Location: to, ...headers }).end();
+  const bad = (text) => res.writeHead(400).end(text);
+
+  if (url.pathname === '/login') {                                        // 1. go to SavAccount
+    const id = random(), flow = { state: random(), nonce: random(), verifier: random(48) };
+    sessions.set(id, { flow });
+    const q = new URLSearchParams({
+      response_type: 'code', client_id: CLIENT_ID, redirect_uri: REDIRECT_URI, scope: 'openid profile email', state: flow.state, nonce: flow.nonce,
+      code_challenge: createHash('sha256').update(flow.verifier).digest('base64url'), code_challenge_method: 'S256',
+    });
+    return go(`${ISSUER}/authorize?${q}`, { 'Set-Cookie': cookie(id) });
+  }
+
+  if (url.pathname === '/callback') {                                     // 2. back from SavAccount
+    const flow = session?.flow, q = url.searchParams;
+    sessions.delete(sid);                                                 // every answer works once
+    if (!flow || !same(flow.state, q.get('state')) || q.get('iss') !== ISSUER) return bad('Invalid answer');
+    if (q.has('error')) return go('/?login=cancelled');
+
+    const r = await fetch(`${ISSUER}/oauth/token`, {                      // 3. swap the code for the tokens
+      method: 'POST',
+      headers: { Authorization: 'Basic ' + Buffer.from(`${CLIENT_ID}:${SECRET}`).toString('base64') },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code: q.get('code'), redirect_uri: REDIRECT_URI, code_verifier: flow.verifier }),
+    });
+    if (!r.ok) return bad('Sign-in failed');
+
+    // 4. The ID token comes straight from the issuer over https: check its claims
+    const claims = JSON.parse(Buffer.from((await r.json()).id_token.split('.')[1], 'base64url'));
+    if (claims.iss !== ISSUER || claims.aud !== CLIENT_ID || claims.exp * 1000 < Date.now() || !same(flow.nonce, claims.nonce)) return bad('Invalid token');
+
+    const id = random();                                                  // 5. signed in, with a new session
+    sessions.set(id, { user: { id: claims.sub, name: claims.name, email: claims.email } }); // recognise people by sub, never by email
+    return go('/', { 'Set-Cookie': cookie(id) });
+  }
+
+  res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+  res.end(session?.user ? `Hello ${session.user.name}` : 'Open /login to sign in');
+}).listen(process.env.PORT ?? 3000);

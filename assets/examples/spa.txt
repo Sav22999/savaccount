@@ -1,0 +1,15 @@
+<!-- index.html — without a server: a "public" service, no secret. Register https://example.com/ as redirect address. -->
+<script src="https://www.savaccount.eu/button/v1/savaccount.js"></script>
+
+<savaccount-button client-id="YOUR_CLIENT_ID" redirect-uri="https://example.com/" scope="openid profile email"></savaccount-button>
+<p id="who"></p>
+
+<script>
+  SavAccount.finish().then((result) => {
+    if (!result) return; // nobody is coming back from SavAccount
+    // recognise people by sub, never by email; textContent, never innerHTML
+    document.querySelector('#who').textContent = `Hello ${result.claims.name} (${result.claims.sub})`;
+  }).catch((error) => {
+    document.querySelector('#who').textContent = error.code === 'access_denied' ? 'Sign-in cancelled' : 'Sign-in failed';
+  });
+</script>

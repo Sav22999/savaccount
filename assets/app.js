@@ -39,26 +39,43 @@ function setLang(l) {
   try { localStorage.setItem('sva-lang', document.documentElement.lang); } catch (e) { /* no storage */ }
 }
 
-const tools = () => html`<sav-theme-choice icons-only size="sm" label="${t('theme')}" value="${window.Sav?.getMode?.() || 'auto'}"></sav-theme-choice>
-  <sav-language-choice class="lang" size="sm" include="it-IT,en-GB" native-names no-code sheet-on-mobile aria-label="${t('language')}" value="${document.documentElement.lang === 'en' ? 'en-GB' : 'it-IT'}"></sav-language-choice>`;
+const initials = () => `${state.user.firstName} ${state.user.lastName}`;
 
-const header = (path) => html`<a class="skip" href="#main">${t('skip')}</a><header class="top"><a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="32" height="32"><span>Sav<b>Account</b></span></a>
-  <div class="top-actions">${tools()}${state.user
-    ? html`<sav-button size="sm" appearance="ghost" variant="neutral" label="${t('logout')}" data-logout><sav-icon slot="prefix" name="log-out"></sav-icon><span class="hide-sm">${t('logout')}</span></sav-button>`
-    : path === '/login' ? '' : html`<sav-button size="sm" href="/login" label="${t('login')}"><sav-icon slot="prefix" name="log-in"></sav-icon><span class="hide-sm">${t('login')}</span></sav-button>`}</div></header>`;
+/** The account in the header: where everything else is, on every size of screen. */
+const accountMenu = () => html`<sav-dropdown slot="actions" id="account" placement="bottom-end" sheet-on-mobile label="${initials()}">
+  <sav-avatar slot="trigger" button size="sm" variant="primary" shape="tilt" label="${initials()}"></sav-avatar>
+  ${[['/account', 'user-round', 'nav_profile'], ['/security', 'shield-check', 'nav_security']].map(([p, i, k]) => item(p, i, t(k)))}
+  ${state.user.admin ? html`<sav-divider></sav-divider>${item('/admin', 'settings', t('nav_admin'))}${item('/admin/users', 'users', t('nav_users'))}` : ''}
+  <sav-divider></sav-divider>${item('/docs', 'book-open', t('docs'))}
+  <sav-menu-item value="logout" variant="danger"><sav-icon slot="prefix" name="log-out"></sav-icon>${t('logout')}</sav-menu-item></sav-dropdown>`;
 
-const footer = () => html`<footer class="foot"><nav><a href="/privacy">${t('privacy')}</a><a href="/terms">${t('terms')}</a><a href="/docs">${t('docs')}</a></nav><span>${t('by')} <a href="https://www.saveriomorelli.com" rel="noopener">Saverio Morelli</a></span></footer>`;
+const item = (path, icon, text, current) => html`<sav-menu-item value="${path}" ${current ? html`current` : ''}><sav-icon slot="prefix" name="${icon}"></sav-icon>${text}</sav-menu-item>`;
 
-function nav(path) {
-  const item = ([p, r]) => html`<a href="${p}" class="${p === '/admin/users' ? 'only-wide' : ''}" ${p === path ? html`aria-current="page"` : p === '/admin' && path.startsWith('/admin') ? html`data-near` : ''}><sav-icon name="${r[3]}"></sav-icon><span class="long">${t(r[2])}</span><span class="short" aria-hidden="true">${t('short_' + r[2])}</span></a>`;
-  const list = (kind) => Object.entries(ROUTES).filter(([, r]) => r[1] === kind).map(item);
-  return html`<nav class="side" aria-label="${t('nav_label')}">${list('account')}${state.user.admin ? html`<hr>${list('admin')}` : ''}</nav>`;
-}
+/** The same header on every page. */
+const header = (path) => html`<a class="skip" href="#main">${t('skip')}</a><sav-header sticky appearance="transparent" label="${t('menu')}">
+  <a slot="logo" href="/"><img src="/assets/logo.svg" alt="" width="30" height="30"><span class="word">Sav<b>Account</b></span></a>
+  ${phone.matches ? '' : html`<a href="/docs" ${path === '/docs' ? html`aria-current="page"` : ''}>${t('docs')}</a>`}
+  <sav-theme-choice slot="actions" icons-only size="sm" label="${t('theme')}" value="${window.Sav?.getMode?.() || 'auto'}"></sav-theme-choice>
+  <sav-language-choice slot="actions" class="lang" size="sm" include="it-IT,en-GB" native-names no-code sheet-on-mobile aria-label="${t('language')}" value="${document.documentElement.lang === 'en' ? 'en-GB' : 'it-IT'}"></sav-language-choice>
+  ${state.user ? accountMenu() : ['/login', '/register', '/authorize'].includes(path) ? '' : html`<sav-button slot="actions" size="sm" href="/login" label="${t('login')}"><sav-icon slot="prefix" name="log-in"></sav-icon><span class="hide-sm">${t('login')}</span></sav-button>`}</sav-header>`;
 
-/** Phones: the administrators' pages share one place in the bottom bar, so they get a switch on top. */
-function adminTabs(path) {
-  return html`<nav class="switch" aria-label="${t('nav_admin')}">${Object.entries(ROUTES).filter(([, r]) => r[1] === 'admin').map(([p, r]) => html`<a href="${p}" ${p === path ? html`aria-current="page"` : ''}>${t(r[2])}</a>`)}</nav>`;
-}
+const footer = () => html`<footer class="foot"><sav-container size="xl"><sav-divider></sav-divider><div class="foot-row"><nav aria-label="${t('foot_label')}">${[['/privacy', 'privacy'], ['/terms', 'terms'], ['/docs', 'docs']].map(([p, k]) => html`<sav-button appearance="link" variant="neutral" size="sm" href="${p}">${t(k)}</sav-button>`)}</nav>
+  <span class="muted small">${t('by')} <a href="https://www.saveriomorelli.com" rel="noopener">Saverio Morelli</a></span></div></sav-container></footer>`;
+
+const SECTIONS = Object.entries(ROUTES).filter(([, r]) => r[1] === 'account');
+const ADMIN = Object.entries(ROUTES).filter(([, r]) => r[1] === 'admin');
+
+/** Computers: a list; tablets: a rail of icons (see fitMenu); phones: the bar at the bottom. */
+const sideMenu = (path) => html`<aside class="side"><sav-menu class="side-menu" label="${t('nav_label')}">
+  <sav-menu-label>${t('account')}</sav-menu-label>${SECTIONS.map(([p, r]) => item(p, r[3], t(r[2]), p === path))}
+  ${state.user.admin ? html`<sav-divider></sav-divider><sav-menu-label>${t('admin')}</sav-menu-label>${ADMIN.map(([p, r]) => item(p, r[3], t(r[2]), p === path))}` : ''}</sav-menu></aside>`;
+const bottomBar = (path) => html`<sav-bottom-nav fixed mobile-only label="${t('nav_label')}">${SECTIONS.map(([p, r]) => html`<sav-bottom-nav-item icon="${r[3]}" label="${t('short_' + r[2])}" href="${p}" value="${p}" ${p === path ? html`current` : ''}></sav-bottom-nav-item>`)}</sav-bottom-nav>`;
+const adminTabs = (path) => html`<sav-tabs class="admin-tabs" appearance="segmented" active="${path}">${ADMIN.map(([p, r]) => html`<sav-tab name="${p}" label="${t(r[2])}"></sav-tab>`)}</sav-tabs>`;
+
+const phone = matchMedia('(max-width: 760px)');
+const tablet = matchMedia('(min-width: 761px) and (max-width: 1024px)');
+const fitMenu = () => $('.side-menu')?.toggleAttribute('collapsed', tablet.matches);
+tablet.addEventListener('change', fitMenu);
 
 let turn = 0, shown = '';
 export async function route() {
@@ -76,8 +93,8 @@ export async function route() {
   if (['/login', '/register'].includes(path) && state.user) return go(remembered(), true);
   document.title = path === '/' ? 'SavAccount' : `${t(title)} · SavAccount`;
   app.className = inside ? 'has-bar' : '';
-  render(app, html`${kind === 'bare' ? html`<div class="corner">${tools()}</div>` : header(path)}
-    <div class="${inside ? 'shell' : 'page'}">${inside ? nav(path) : ''}${kind === 'admin' ? adminTabs(path) : ''}<main id="main" tabindex="-1" class="${kind}"><div class="wait"><sav-spinner></sav-spinner><span class="sr">${t('loading')}</span></div></main></div>${footer()}`);
+  render(app, html`${header(path)}<div class="${inside ? 'shell' : 'page'}">${inside ? sideMenu(path) : ''}<div class="view">${kind === 'admin' ? adminTabs(path) : ''}<main id="main" tabindex="-1" class="${kind}"><div class="wait"><sav-spinner label="${t('loading')}"></sav-spinner></div></main></div></div>${footer()}${inside ? bottomBar(path) : ''}`);
+  fitMenu();
   wire();
   const el = $('#main');
   const done = async () => { await refreshMe(); go(remembered(), true); };
@@ -91,7 +108,7 @@ export async function route() {
     if (mine !== turn) return;
     if (e.code === 'unauthenticated') return go('/login', true);
     if (!(e instanceof ApiError)) console.error(e);
-    render(el, html`<section class="panel layered center"><sav-alert variant="danger">${e.shown || (e instanceof ApiError ? e.text : errorText('server'))}</sav-alert><sav-button href="/" appearance="outline" variant="neutral">${t('home')}</sav-button></section>`);
+    render(el, html`<sav-container size="sm"><div class="stack"><sav-alert variant="danger">${e.shown || (e instanceof ApiError ? e.text : errorText('server'))}</sav-alert><div class="actions start"><sav-button href="/" appearance="outline" variant="neutral">${t('home')}</sav-button></div></div></sav-container>`);
   }
 }
 
@@ -108,12 +125,17 @@ function wire() {
     setLang(l);
     setTimeout(route, 0); // the choice closes its list first
   });
-  $('[data-logout]')?.addEventListener('click', async () => {
+  const logout = async () => {
     try { await api('auth.logout', {}); } catch (e) { /* already out */ }
     state.user = null; state.csrf = '';
     go('/');
-  });
+  };
+  for (const m of $$('#account, .side-menu')) m.addEventListener('sav-select', (e) => { const v = e.detail?.value; if (v === 'logout') logout(); else if (v in ROUTES && v !== location.pathname) visit(v); });
+  // pages of the administrators: the tabs are the addresses
+  $('.admin-tabs')?.addEventListener('sav-tab-show', (e) => { if (e.detail.name in ROUTES && e.detail.name !== location.pathname) visit(e.detail.name); });
 }
+
+const visit = (path) => go(path).then(() => { window.scrollTo(0, 0); $('#main')?.focus({ preventScroll: true }); });
 
 window.addEventListener('sva-lang', (e) => { if (e.detail !== document.documentElement.lang) { setLang(e.detail); route(); } });
 // a jump to a section (#…) of the page already shown does not draw it again
@@ -126,13 +148,13 @@ document.addEventListener('click', (e) => {
   if (!a || a.target || a.origin !== location.origin || a.hasAttribute('download') || (a.hash && a.pathname === location.pathname)) return;
   if (!((a.pathname.replace(/\/+$/, '') || '/') in ROUTES)) return;
   e.preventDefault();
-  go(a.pathname + a.search).then(() => { window.scrollTo(0, 0); $('#main')?.focus({ preventScroll: true }); });
+  visit(a.pathname + a.search);
 });
 
 // phones: the notices come from the top, the bottom has the bar and the keyboard
-const phone = matchMedia('(max-width: 820px)');
 const placeToasts = () => { if (window.Sav?.toast) window.Sav.toast.placement = phone.matches ? 'top-center' : 'bottom-end'; };
 phone.addEventListener('change', placeToasts);
+phone.addEventListener('change', () => { const h = $('sav-header'); if (h) h.querySelector(':scope > a:not([slot])')?.remove(); });
 window.addEventListener('DOMContentLoaded', placeToasts);
 placeToasts();
 

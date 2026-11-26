@@ -1,26 +1,29 @@
 // SavAccount — the account: profile, addresses, security, services, activity.
 import { t, has } from './i18n.js';
-import { html, render, $, $$, api, state, toast, onSubmit, act, dialog, confirmBox, withSudo, sudoDialog, resend, date, dateTime, refreshMe, safeUrl, esc, saveFile } from './core.js';
+import { html, render, $, $$, api, state, toast, onSubmit, act, dialog, confirmBox, withSudo, sudoDialog, resend, date, dateTime, refreshMe, safeUrl, esc, saveFile, link, row } from './core.js';
 import { qrSvg } from './qr.js';
 import { logo } from './oauth.js';
 
-const head = (title, text, extra = '') => html`<header class="page-head"><div><h1>${title}</h1>${text ? html`<p class="muted">${text}</p>` : ''}</div>${extra}</header>`;
-export { head };
+/** Title of a page, with its action. */
+const head = (title, text, extra = '') => html`<div class="page-head"><sav-heading level="1" size="2" marker ${text ? html`subtitle="${text}"` : ''}>${title}</sav-heading>${extra}</div>`;
+/** A section: a card with its title. */
+const card = (title, body, { text = '', foot = '', extra = '', attr = '' } = {}) => html`<sav-card ${html([attr])}>${title ? html`<div slot="header" class="card-head"><sav-heading level="2" size="4" ${text ? html`subtitle="${text}"` : ''}>${title}</sav-heading>${extra}</div>` : ''}${body}${foot ? html`<div slot="footer" class="actions">${foot}</div>` : ''}</sav-card>`;
+const when = (iso) => (iso ? html`<sav-relative-time datetime="${iso}"></sav-relative-time>` : '—');
+export { head, card, when };
 
 export async function profileView(el, { go }) {
   const u = state.user;
   render(el, html`${head(t('hello', { name: u.firstName }), t('profile_text'))}
-    <section class="panel layered"><form class="stack">
-      <div class="two"><sav-input name="firstName" label="${t('first_name')}" value="${u.firstName}" required maxlength="60" autocomplete="given-name"></sav-input>
-        <sav-input name="lastName" label="${t('last_name')}" value="${u.lastName}" required maxlength="60" autocomplete="family-name"></sav-input></div>
-      <div class="two"><sav-input name="nickname" label="${t('nickname')}" value="${u.nickname}" maxlength="40" autocomplete="nickname"></sav-input>
-        <sav-input name="birthdate" type="date" label="${t('birthdate')}" value="${u.birthdate || ''}" autocomplete="bday" min="1900-01-01"></sav-input></div>
-      <sav-select name="locale" label="${t('language')}" value="${u.locale}"><option value="it">Italiano</option><option value="en">English</option></sav-select>
-      <div class="actions"><span class="muted small">${t('member_since', { date: date(u.createdAt) })}</span><sav-button type="submit" icon="save">${t('save')}</sav-button></div></form></section>
-    <section class="panel layered"><h2>${t('data_title')}</h2><p class="muted">${t('data_text')}</p>
-      <div class="actions start"><sav-button appearance="outline" variant="neutral" data-export><sav-icon slot="prefix" name="download"></sav-icon>${t('export')}</sav-button>
-      <sav-button appearance="outline" variant="danger" data-delete><sav-icon slot="prefix" name="trash"></sav-icon>${t('delete')}</sav-button></div></section>`);
-  onSubmit($('form', el), async (d) => { await api('profile.save', d); window.dispatchEvent(new CustomEvent('sva-lang', { detail: d.locale })); toast(t('saved')); });
+    <form>${card('', html`<div class="stack">
+      <sav-grid min="13rem" gap="1.1rem"><sav-input name="firstName" label="${t('first_name')}" value="${u.firstName}" required maxlength="60" autocomplete="given-name"></sav-input>
+        <sav-input name="lastName" label="${t('last_name')}" value="${u.lastName}" required maxlength="60" autocomplete="family-name"></sav-input>
+        <sav-input name="nickname" label="${t('nickname')}" value="${u.nickname}" maxlength="40" autocomplete="nickname"></sav-input>
+        <sav-date-picker name="birthdate" label="${t('birthdate')}" value="${u.birthdate || ''}" min="1900-01-01" max="${new Date().toISOString().slice(0, 10)}" format="long" clearable sheet-on-mobile></sav-date-picker>
+        <sav-language-choice name="locale" label="${t('language')}" include="it-IT,en-GB" native-names no-code sheet-on-mobile value="${u.locale === 'en' ? 'en-GB' : 'it-IT'}"></sav-language-choice></sav-grid></div>`,
+    { foot: html`<span class="muted small">${t('member_since', { date: date(u.createdAt) })}</span><sav-button type="submit"><sav-icon slot="prefix" name="save"></sav-icon>${t('save')}</sav-button>` })}</form>
+    ${card(t('data_title'), html`<p class="muted">${t('data_text')}</p>`, { foot: html`<sav-button appearance="outline" variant="danger" data-delete><sav-icon slot="prefix" name="trash"></sav-icon>${t('delete')}</sav-button><sav-button appearance="outline" variant="neutral" data-export><sav-icon slot="prefix" name="download"></sav-icon>${t('export')}</sav-button>` })}`);
+  $('[name="locale"]', el).removeAttribute('searchable');
+  onSubmit($('form', el), async (d) => { const locale = String(d.locale).slice(0, 2); await api('profile.save', { ...d, locale }); window.dispatchEvent(new CustomEvent('sva-lang', { detail: locale })); toast(t('saved')); });
   $('[data-export]', el).addEventListener('click', (e) => act(e.currentTarget, async () => {
     const r = await withSudo(() => api('account.export', {}));
     saveFile('savaccount.json', JSON.stringify(r.data, null, 2), 'application/json');
@@ -38,17 +41,15 @@ export async function profileView(el, { go }) {
 export async function emailsView(el) {
   const { emails, max } = await api('emails.list');
   render(el, html`${head(t('nav_emails'), t('emails_text'), emails.length < max ? html`<sav-button data-add><sav-icon slot="prefix" name="plus"></sav-icon>${t('add_email')}</sav-button>` : '')}
-    <section class="panel layered"><ul class="rows">${emails.map((e) => html`<li>
-      <sav-icon name="${e.verified ? 'mail' : 'clock'}"></sav-icon><div class="grow"><b class="break">${e.email}</b>
-        <div class="tags">${e.primary ? html`<sav-badge>${t('primary')}</sav-badge>` : ''}<sav-badge appearance="soft" variant="${e.verified ? 'success' : 'warning'}">${e.verified ? t('verified') : t('unverified')}</sav-badge></div></div>
-      <div class="row-actions">${!e.verified ? html`<sav-button size="sm" appearance="soft" data-verify="${e.email}">${t('verify')}</sav-button>` : ''}
+    ${card('', html`<sav-list>${emails.map((e) => row({ icon: e.verified ? 'mail' : 'clock', title: html`<span class="break">${e.email}</span> <span class="tags">${e.primary ? html`<sav-badge>${t('primary')}</sav-badge>` : ''}<sav-badge appearance="soft" variant="${e.verified ? 'success' : 'warning'}">${e.verified ? t('verified') : t('unverified')}</sav-badge></span>`,
+      end: html`${!e.verified ? html`<sav-button size="sm" appearance="soft" data-verify="${e.email}">${t('verify')}</sav-button>` : ''}
         ${e.verified && !e.primary ? html`<sav-button size="sm" appearance="outline" variant="neutral" data-primary="${e.id}">${t('make_primary')}</sav-button>` : ''}
-        ${!e.primary ? html`<sav-button size="sm" square appearance="ghost" variant="danger" label="${t('remove')}: ${e.email}" data-remove="${e.id}" data-email="${e.email}"><sav-icon name="trash"></sav-icon></sav-button>` : ''}</div></li>`)}</ul></section>`);
+        ${!e.primary ? html`<sav-button size="sm" square appearance="ghost" variant="danger" label="${t('remove')}: ${e.email}" data-remove="${e.id}" data-email="${e.email}"><sav-icon name="trash"></sav-icon></sav-button>` : ''}` }))}</sav-list>`, { attr: 'class="flush"' })}`);
   const add = async (email) => {
     const r = await withSudo(() => api('emails.add', { email }));
     await dialog({
       label: t('verify_title'), ok: t('confirm'),
-      body: html`<p class="muted">${t('verify_text', { email })}</p><sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp><div class="links"><button type="button" class="link" data-resend>${t('resend')}</button></div>`,
+      body: html`<p class="muted">${t('verify_text', { email })}</p><sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp><div class="links">${link(t('resend'), 'data-resend')}</div>`,
       submit: (d) => api('emails.verify', { challenge: r.challenge, code: d.code }),
       setup: (d) => $('[data-resend]', d).addEventListener('click', (e) => resend(e.currentTarget, r.challenge)),
     });
@@ -72,7 +73,7 @@ async function showRecovery(codes) {
   try {
     await dialog({
       label: t('recovery_title'), ok: t('recovery_saved'), cancel: false,
-      body: html`<sav-alert variant="warning">${t('recovery_once')}</sav-alert><ul class="codes">${codes.map((c) => html`<li><code>${c}</code></li>`)}</ul>
+      body: html`<sav-alert variant="warning">${t('recovery_once')}</sav-alert><sav-grid class="codes" columns="2" gap=".5rem" keep>${codes.map((c) => html`<sav-code>${c}</sav-code>`)}</sav-grid>
         <div class="actions start"><sav-copy-button value="${codes.join('\n')}" copy-label="${t('copy')}" success-label="${t('copied')}">${t('copy')}</sav-copy-button>
           <sav-button type="button" size="sm" appearance="outline" variant="neutral" data-txt><sav-icon slot="prefix" name="download"></sav-icon>${t('download_txt')}</sav-button></div>`,
       setup: (d) => $('[data-txt]', d).addEventListener('click', () => {
@@ -86,17 +87,15 @@ async function showRecovery(codes) {
 export async function securityView(el) {
   const u = state.user;
   const { sessions } = await api('sessions.list');
-  const way = (key, on, icon) => html`<li><sav-icon name="${icon}"></sav-icon><div class="grow"><b>${t(key)}</b><p class="muted small">${t(key + '_text')}</p></div>
-    <sav-badge appearance="soft" variant="${on ? 'success' : 'neutral'}">${on ? t('on') : t('off')}</sav-badge>
-    <sav-button size="sm" appearance="${on ? 'outline' : 'solid'}" variant="${on ? 'neutral' : 'primary'}" data-${key}>${on ? t('turn_off') : t('turn_on')}</sav-button></li>`;
-  render(el, html`${head(t('nav_security'), '')}
-    <section class="panel layered"><ul class="rows"><li><sav-icon name="lock-keyhole"></sav-icon><div class="grow"><b>${t('sec_password')}</b><p class="muted small">${t('sec_password_text', { date: date(u.passwordChangedAt) })}</p></div>
-      <sav-button size="sm" appearance="outline" variant="neutral" data-password>${t('change')}</sav-button></li></ul></section>
-    <section class="panel layered"><h2>${t('sec_2fa')}</h2><p class="muted">${t('sec_2fa_text')}</p><ul class="rows">${way('totp', u.totp, 'smartphone')}${way('email2fa', u.email2fa, 'mail')}
-      ${u.totp || u.email2fa ? html`<li><sav-icon name="key-round"></sav-icon><div class="grow"><b>${t('recovery')}</b><p class="muted small">${t('recovery_text', { n: u.recoveryCodes })}</p></div><sav-button size="sm" appearance="outline" variant="neutral" data-recovery>${t('regenerate')}</sav-button></li>` : ''}</ul></section>
-    <section class="panel layered"><div class="between"><h2>${t('sec_sessions')}</h2>${sessions.length > 1 ? html`<sav-button size="sm" appearance="outline" variant="danger" data-others>${t('end_others')}</sav-button>` : ''}</div>
-      <ul class="rows">${sessions.map((s) => html`<li><sav-icon name="${/iPhone|Android/.test(s.device) ? 'smartphone' : 'monitor'}"></sav-icon><div class="grow"><b>${s.device}</b>${s.current ? html` <sav-badge appearance="soft" variant="success">${t('this_device')}</sav-badge>` : ''}
-        <p class="muted small">${s.ip} · ${t('last_seen', { date: dateTime(s.lastSeenAt) })}</p></div>${s.current ? '' : html`<sav-button size="sm" appearance="outline" variant="neutral" data-end="${s.id}">${t('end')}</sav-button>`}</li>`)}</ul></section>`);
+  const way = (key, on, icon) => row({ icon, title: t(key), text: t(key + '_text'), end: html`<sav-badge appearance="soft" variant="${on ? 'success' : 'neutral'}">${on ? t('on') : t('off')}</sav-badge>
+    <sav-button size="sm" appearance="${on ? 'outline' : 'solid'}" variant="${on ? 'neutral' : 'primary'}" data-${key}>${on ? t('turn_off') : t('turn_on')}</sav-button>` });
+  render(el, html`${head(t('nav_security'), t('security_text'))}
+    ${card('', html`<sav-list>${row({ icon: 'lock-keyhole', title: t('sec_password'), text: t('sec_password_text', { date: date(u.passwordChangedAt) }), end: html`<sav-button size="sm" appearance="outline" variant="neutral" data-password>${t('change')}</sav-button>` })}</sav-list>`, { attr: 'class="flush"' })}
+    ${card(t('sec_2fa'), html`<sav-list>${way('totp', u.totp, 'smartphone')}${way('email2fa', u.email2fa, 'mail')}
+      ${u.totp || u.email2fa ? row({ icon: 'key-round', title: t('recovery'), text: t('recovery_text', { n: u.recoveryCodes }), end: html`<sav-button size="sm" appearance="outline" variant="neutral" data-recovery>${t('regenerate')}</sav-button>` }) : ''}</sav-list>`, { text: t('sec_2fa_text'), attr: 'class="flush"' })}
+    ${card(t('sec_sessions'), html`<sav-list>${sessions.map((s) => row({ icon: /iPhone|Android/.test(s.device) ? 'smartphone' : 'monitor', title: html`${s.device} ${s.current ? html`<sav-badge appearance="soft" variant="success">${t('this_device')}</sav-badge>` : ''}`,
+      text: `${s.ip} · ${t('last_seen', { date: dateTime(s.lastSeenAt) })}`, end: s.current ? '' : html`<sav-button size="sm" appearance="outline" variant="neutral" data-end="${s.id}">${t('end')}</sav-button>` }))}</sav-list>`,
+    { attr: 'class="flush"', extra: sessions.length > 1 ? html`<sav-button size="sm" appearance="outline" variant="danger" data-others>${t('end_others')}</sav-button>` : '' })}`);
 
   const again = async () => { await refreshMe(); await securityView(el); };
   const on = (sel, fn) => $(sel, el)?.addEventListener('click', (e) => act(e.currentTarget, fn));
@@ -121,7 +120,7 @@ export async function securityView(el) {
     const out = await dialog({
       label: t('totp_title'), ok: t('turn_on'),
       body: html`<p class="muted">${t('totp_scan')}</p><div class="qr"></div>
-        <div class="key"><span class="muted small">${t('totp_key')}</span><code>${r.secret.match(/.{1,4}/g).join(' ')}</code><sav-copy-button value="${r.secret}" size="sm" copy-label="${t('copy')}" success-label="${t('copied')}"></sav-copy-button></div>
+        <sav-input readonly label="${t('totp_key')}" value="${r.secret.match(/.{1,4}/g).join(' ')}" class="mono" data-key><sav-copy-button slot="suffix" appearance="ghost" value="${r.secret}" size="sm" copy-label="${t('copy')}" success-label="${t('copied')}"></sav-copy-button></sav-input>
         <sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp>`,
       submit: (d) => api('2fa.totp.enable', { code: d.code }),
       setup: (d) => { $('.qr', d).innerHTML = qrSvg(r.uri, esc(t('qr_label'))); },
@@ -138,7 +137,7 @@ export async function securityView(el) {
     const r = await withSudo(() => api('2fa.email.start', {}));
     const out = await dialog({
       label: t('email2fa'), ok: t('turn_on'),
-      body: html`<p class="muted">${t('mfa_email', { email: r.sentTo })}</p><sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp><div class="links"><button type="button" class="link" data-resend>${t('resend')}</button></div>`,
+      body: html`<p class="muted">${t('mfa_email', { email: r.sentTo })}</p><sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp><div class="links">${link(t('resend'), 'data-resend')}</div>`,
       submit: (d) => api('2fa.email.enable', { challenge: r.challenge, code: d.code }),
       setup: (d) => $('[data-resend]', d).addEventListener('click', (e) => resend(e.currentTarget, r.challenge)),
     });
@@ -152,14 +151,13 @@ export async function securityView(el) {
 
 export async function appsView(el) {
   const { apps, emails } = await api('apps.list');
-  render(el, html`${head(t('nav_apps'), t('apps_text'))}${apps.length ? apps.map((a) => html`<section class="panel layered app" data-app="${a.id}">
-    <div class="app-head">${logo(a.client)}<div class="grow"><h2>${a.client.name}${a.client.active ? '' : html` <sav-badge variant="warning" appearance="soft">${t('suspended')}</sav-badge>`}</h2><p class="muted small">${t('connected_on', { date: date(a.createdAt) })} · ${t('last_seen', { date: dateTime(a.lastUsedAt) })}</p></div>
-      ${safeUrl(a.client.homepage) ? html`<sav-button size="sm" appearance="ghost" variant="neutral" href="${a.client.homepage}" target="_blank" rel="noopener noreferrer"><sav-icon slot="prefix" name="external-link"></sav-icon>${t('visit')}</sav-button>` : ''}</div>
-    <h3>${t('shares')}</h3><ul class="scopes">${a.scopes.filter((s) => !a.optional.includes(s)).map((s) => html`<li><sav-icon name="check"></sav-icon><span>${t('scope_' + s)} <small>${t('always')}</small></span></li>`)}</ul>
+  render(el, html`${head(t('nav_apps'), t('apps_text'))}${apps.length ? html`<sav-grid min="22rem" gap="1.6rem" align="start">${apps.map((a) => html`<sav-card data-app="${a.id}">
+    <sav-list slot="header" appearance="plain" class="flat">${row({ prefix: logo(a.client, 'prefix'), title: html`${a.client.name} ${a.client.active ? '' : html`<sav-badge variant="warning" appearance="soft">${t('suspended')}</sav-badge>`}`, text: `${t('connected_on', { date: date(a.createdAt) })} · ${t('last_seen', { date: dateTime(a.lastUsedAt) })}` })}</sav-list>
+    <div class="stack"><div><sav-label appearance="soft">${t('shares')}</sav-label><sav-list appearance="plain" class="points">${a.scopes.filter((s) => !a.optional.includes(s)).map((s) => row({ icon: 'check', title: t('scope_' + s), text: t('always') }))}</sav-list></div>
     ${a.optional.length ? html`<div class="stack tight">${a.optional.map((s) => html`<sav-switch data-scope="${s}" ${a.scopes.includes(s) ? html`checked` : ''}>${t('scope_' + s)}</sav-switch>`)}</div>` : ''}
-    ${a.scopes.includes('email') || a.optional.includes('email') ? html`<sav-select data-email label="${t('email_shared')}" value="${a.emailId}">${emails.map((e) => html`<option value="${e.id}">${e.email}</option>`)}</sav-select>` : ''}
-    <div class="actions"><sav-button size="sm" appearance="outline" variant="danger" data-revoke data-name="${a.client.name}">${t('disconnect')}</sav-button><sav-button size="sm" data-save>${t('save')}</sav-button></div></section>`)
-    : html`<section class="panel layered"><sav-empty-state icon="blocks" heading="${t('apps_none')}" text="${t('apps_none_text')}"></sav-empty-state></section>`}`);
+    ${a.scopes.includes('email') || a.optional.includes('email') ? html`<sav-select data-email label="${t('email_shared')}" value="${a.emailId}" sheet-on-mobile>${emails.map((e) => html`<option value="${e.id}">${e.email}</option>`)}</sav-select>` : ''}</div>
+    <div slot="footer" class="actions">${safeUrl(a.client.homepage) ? html`<sav-button size="sm" appearance="ghost" variant="neutral" href="${a.client.homepage}" target="_blank" rel="noopener noreferrer"><sav-icon slot="prefix" name="external-link"></sav-icon>${t('visit')}</sav-button>` : ''}<sav-button size="sm" appearance="outline" variant="danger" data-revoke data-name="${a.client.name}">${t('disconnect')}</sav-button><sav-button size="sm" data-save>${t('save')}</sav-button></div></sav-card>`)}</sav-grid>`
+    : card('', html`<sav-empty-state icon="blocks" heading="${t('apps_none')}" text="${t('apps_none_text')}"></sav-empty-state>`)}`);
   $$('[data-app]', el).forEach((box) => {
     const id = Number(box.dataset.app), app = apps.find((a) => a.id === id);
     $('[data-save]', box).addEventListener('click', (e) => act(e.currentTarget, async () => {
@@ -177,6 +175,6 @@ const EV_ICON = { login: 'log-in', register: 'user-plus', login_failed: 'triangl
 
 export async function activityView(el) {
   const { events } = await api('events.list');
-  render(el, html`${head(t('nav_activity'), t('activity_text'))}<section class="panel layered">${events.length ? html`<ul class="rows">${events.map((e) => html`<li><sav-icon name="${EV_ICON[e.kind] || 'server'}"></sav-icon>
-    <div class="grow"><b>${has('ev_' + e.kind) ? t('ev_' + e.kind) : e.kind}</b>${e.detail ? html` · ${e.detail}` : ''}<p class="muted small">${dateTime(e.at)} · ${e.device} · ${e.ip}</p></div></li>`)}</ul>` : html`<sav-empty-state icon="activity" heading="${t('activity_none')}"></sav-empty-state>`}</section>`);
+  const tone = (k) => (/failed|reuse|_off|removed|recovery_used/.test(k) ? 'warning' : /login|register|_on|connected/.test(k) ? 'success' : 'primary');
+  render(el, html`${head(t('nav_activity'), t('activity_text'))}${card('', events.length ? html`<sav-timeline label="${t('nav_activity')}">${events.map((e) => html`<sav-timeline-item time="${dateTime(e.at)}" datetime="${e.at}" heading="${has('ev_' + e.kind) ? t('ev_' + e.kind) : e.kind}" icon="${EV_ICON[e.kind] || 'server'}" variant="${tone(e.kind)}">${e.detail ? `${e.detail} · ` : ''}${e.device} · ${e.ip}</sav-timeline-item>`)}</sav-timeline>` : html`<sav-empty-state icon="activity" heading="${t('activity_none')}"></sav-empty-state>`)}`);
 }

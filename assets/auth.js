@@ -1,6 +1,6 @@
 // SavAccount — signing in, creating an account, new password, links of the emails.
 import { t } from './i18n.js';
-import { html, render, $, api, state, toast, onSubmit, mfaBody, wireMfa, resend, esc } from './core.js';
+import { html, render, $, api, state, toast, onSubmit, mfaBody, wireMfa, resend, link } from './core.js';
 
 /** Where the page continues after signing in: an authorization request that was waiting, or the account. */
 export function remembered() {
@@ -9,9 +9,9 @@ export function remembered() {
   return next.startsWith('/authorize?') ? next : '/account';
 }
 
-const frame = (title, sub, body, foot = '') => html`<div class="auth"><section class="auth-card layered">
-  <a class="brand" href="/"><img src="/assets/logo.svg" alt="" width="40" height="40"><span>Sav<b>Account</b></span></a>
-  <h1>${title}</h1>${sub ? html`<p class="muted">${sub}</p>` : ''}${body}</section>${foot ? html`<p class="auth-foot">${foot}</p>` : ''}</div>`;
+/** The centred card of sign in, consent and the like. */
+const frame = (title, sub, body, foot = '', top = '') => html`<div class="auth"><sav-card class="auth-card" appearance="elevated">${top}
+  <sav-heading level="1" size="2" ${sub ? html`subtitle="${sub}"` : ''}>${title}</sav-heading><div class="stack auth-body">${body}</div>${foot ? html`<div slot="footer" class="auth-foot">${foot}</div>` : ''}</sav-card></div>`;
 export { frame };
 
 const pwField = (name, label, help) => html`<sav-input name="${name}" type="password" password-toggle label="${label}" ${help ? html`help="${help}"` : ''} required autocomplete="new-password" maxlength="128"></sav-input>`;
@@ -22,9 +22,10 @@ export function loginView(el, { done, client, hint = '' }) {
     render(el, frame(t('login_title'), client ? t('login_to', { name: client.name }) : '', html`<form class="stack">
         <sav-input name="email" type="email" label="${t('email')}" required autocomplete="username" maxlength="190" value="${hint}"></sav-input>
         <sav-input name="password" type="password" password-toggle label="${t('password')}" required autocomplete="current-password" maxlength="128"></sav-input>
-        <div class="between"><sav-checkbox name="remember">${t('remember')}</sav-checkbox><a href="/forgot">${t('forgot')}</a></div>
-        <sav-button type="submit" block size="lg">${t('login')}</sav-button></form>`,
-    html`${t('no_account')} <a href="/register" data-keep>${t('register')}</a>`));
+        <sav-checkbox name="remember">${t('remember')}</sav-checkbox>
+        <sav-button type="submit" block size="lg">${t('login')}</sav-button>
+        <sav-button appearance="link" href="/forgot">${t('forgot')}</sav-button></form>`,
+    html`<span class="muted">${t('no_account')}</span><sav-button appearance="soft" href="/register" data-keep>${t('register')}</sav-button>`));
     $('[data-keep]', el)?.addEventListener('click', keep);
     onSubmit($('form', el), async (d) => {
       const r = await api('auth.login', d);
@@ -34,7 +35,7 @@ export function loginView(el, { done, client, hint = '' }) {
     });
   };
   const second = (mfa, method) => {
-    render(el, frame(t('mfa_title'), '', html`<form class="stack">${mfaBody(mfa, method)}<sav-button type="submit" block size="lg">${t('confirm')}</sav-button><button type="button" class="link" data-back>${t('back')}</button></form>`));
+    render(el, frame(t('mfa_title'), '', html`<form class="stack">${mfaBody(mfa, method)}<sav-button type="submit" block size="lg">${t('confirm')}</sav-button>${link(t('back'), 'data-back')}</form>`));
     wireMfa(el, mfa, (m) => second(mfa, m));
     $('[data-back]', el).addEventListener('click', start);
     setTimeout(() => $('sav-otp, sav-input', el)?.focus(), 100);
@@ -49,14 +50,14 @@ function keep() {
 
 export function registerView(el, { done }) {
   render(el, frame(t('register_title'), '', html`<form class="stack">
-      <div class="two"><sav-input name="firstName" label="${t('first_name')}" required autocomplete="given-name" maxlength="60"></sav-input>
-        <sav-input name="lastName" label="${t('last_name')}" required autocomplete="family-name" maxlength="60"></sav-input></div>
+      <sav-grid min="11rem" gap="1.1rem"><sav-input name="firstName" label="${t('first_name')}" required autocomplete="given-name" maxlength="60"></sav-input>
+        <sav-input name="lastName" label="${t('last_name')}" required autocomplete="family-name" maxlength="60"></sav-input></sav-grid>
       <sav-input name="email" type="email" label="${t('email')}" required autocomplete="username" maxlength="190"></sav-input>
       ${pwField('password', t('password'), t('password_help'))}
       ${pwField('repeat', t('repeat_password'))}
       <sav-checkbox name="terms" required>${t('terms_a')} <a href="/terms" target="_blank">${t('terms_b')}</a> ${t('terms_c')}<a href="/privacy" target="_blank">${t('terms_d')}</a></sav-checkbox>
       <sav-button type="submit" block size="lg">${t('register')}</sav-button></form>`,
-  html`${t('have_account')} <a href="/login">${t('login')}</a>`));
+  html`<span class="muted">${t('have_account')}</span><sav-button appearance="soft" href="/login">${t('login')}</sav-button>`));
   const form = $('form', el);
   const repeat = $('[name="repeat"]', form), pw = $('[name="password"]', form);
   const same = () => repeat.setCustomValidity(repeat.value && repeat.value !== pw.value ? t('password_mismatch') : '');
@@ -70,7 +71,7 @@ export function registerView(el, { done }) {
 function verifyView(el, { challenge, email, remember, done }) {
   render(el, frame(t('verify_title'), t('verify_text', { email }), html`<form class="stack"><sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp>
     <sav-button type="submit" block size="lg">${t('confirm')}</sav-button>
-    <div class="links"><button type="button" class="link" data-resend>${t('resend')}</button></div><p class="muted small">${t('check_spam')}</p></form>`));
+    <div class="links">${link(t('resend'), 'data-resend')}</div><p class="muted small">${t('check_spam')}</p></form>`));
   $('[data-resend]', el).addEventListener('click', (e) => resend(e.currentTarget, challenge));
   setTimeout(() => $('sav-otp', el)?.focus(), 100);
   onSubmit($('form', el), async (d) => { await api('auth.verify', { challenge, code: d.code, remember: !!remember }); await done(); });
@@ -78,7 +79,7 @@ function verifyView(el, { challenge, email, remember, done }) {
 
 export function forgotView(el, { go }) {
   render(el, frame(t('forgot_title'), t('forgot_text'), html`<form class="stack"><sav-input name="email" type="email" label="${t('email')}" required autocomplete="username" maxlength="190"></sav-input>
-    <sav-button type="submit" block size="lg">${t('send_code')}</sav-button></form>`, html`<a href="/login">${t('back')}</a>`));
+    <sav-button type="submit" block size="lg">${t('send_code')}</sav-button></form>`, html`<sav-button appearance="link" href="/login"><sav-icon slot="prefix" name="arrow-left"></sav-icon>${t('back')}</sav-button>`));
   onSubmit($('form', el), async (d) => { const r = await api('auth.forgot', { email: d.email }); resetView(el, { challenge: r.challenge, email: d.email, go }); });
 }
 
@@ -88,7 +89,7 @@ export function resetView(el, { challenge, email, token, go }) {
     ${token ? '' : html`<sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp>`}
     ${pwField('password', t('new_password'), t('password_help'))}${pwField('repeat', t('repeat_password'))}
     <sav-button type="submit" block size="lg">${t('save')}</sav-button>
-    ${token ? '' : html`<div class="links"><button type="button" class="link" data-resend>${t('resend')}</button></div>`}</form>`));
+    ${token ? '' : html`<div class="links">${link(t('resend'), 'data-resend')}</div>`}</form>`));
   $('[data-resend]', el)?.addEventListener('click', (e) => resend(e.currentTarget, challenge));
   const form = $('form', el), repeat = $('[name="repeat"]', form), pw = $('[name="password"]', form);
   [repeat, pw].forEach((i) => i.addEventListener('input', () => repeat.setCustomValidity(repeat.value && repeat.value !== pw.value ? t('password_mismatch') : '')));

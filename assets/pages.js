@@ -3,14 +3,14 @@ import { t } from './i18n.js';
 import { html, render, lang } from './core.js';
 
 export function landingView(el) {
-  const f = (icon, k) => html`<article class="feature layered"><sav-icon name="${icon}"></sav-icon><h2>${t(k)}</h2><p class="muted">${t(k + 't')}</p></article>`;
-  render(el, html`<section class="hero"><div><h1>${t('tagline')}</h1><p class="lead">${t('landing_text')}</p>
+  const f = (icon, k) => html`<sav-card class="feature"><sav-icon name="${icon}"></sav-icon><sav-heading level="2" size="4" subtitle="${t(k + 't')}">${t(k)}</sav-heading></sav-card>`;
+  render(el, html`<section class="hero"><div class="stack"><sav-heading level="1" class="hero-title">${t('tagline')}</sav-heading><p class="lead">${t('landing_text')}</p>
       <div class="actions start"><sav-button size="lg" href="/register">${t('register')}</sav-button><sav-button size="lg" appearance="outline" variant="neutral" href="/login">${t('login')}</sav-button></div></div>
       <div class="hero-art" aria-hidden="true"><img src="/assets/logo.svg" alt="" width="320" height="320"></div></section>
-    <section class="features">${f('shield-check', 'f2')}${f('badge-check', 'f1')}${f('at-sign', 'f3')}${f('eye', 'f4')}</section>`);
+    <sav-grid min="14rem" gap="1.8rem" class="features">${f('shield-check', 'f2')}${f('badge-check', 'f1')}${f('at-sign', 'f3')}${f('eye', 'f4')}</sav-grid>`);
 }
 
-const doc = (el, title, sections) => render(el, html`<article class="doc"><h1>${title}</h1>${sections.map(([h, ...ps]) => html`<h2>${h}</h2>${ps.map((p) => html`<p>${p}</p>`)}`)}</article>`);
+const doc = (el, title, sections) => render(el, html`<sav-container size="md" padding="none"><article class="doc"><sav-heading level="1" size="2" marker>${title}</sav-heading>${sections.map(([h, ...ps]) => html`<section><sav-heading level="2" size="3">${h}</sav-heading>${ps.map((p) => html`<p>${p}</p>`)}</section>`)}</article></sav-container>`);
 
 export function privacyView(el) {
   doc(el, 'Privacy', lang() === 'it' ? [
@@ -53,5 +53,5 @@ export function termsView(el) {
 }
 
 export function notFoundView(el) {
-  render(el, html`<section class="panel layered center"><sav-empty-state icon="search" heading="${t('not_found')}" text="${t('not_found_text')}" level="1"><sav-button href="/">${t('home')}</sav-button></sav-empty-state></section>`);
+  render(el, html`<sav-container size="sm"><sav-card><sav-empty-state icon="search" heading="${t('not_found')}" text="${t('not_found_text')}" level="1"><sav-button href="/">${t('home')}</sav-button></sav-empty-state></sav-card></sav-container>`);
 }

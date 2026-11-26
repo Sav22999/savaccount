@@ -1,6 +1,6 @@
 // SavAccount — a service asks to sign in (/authorize) or to sign out (/logout).
 import { t } from './i18n.js';
-import { html, render, $, $$, api, state, sudo, onSubmit, act, refreshMe, safeUrl, Cancelled } from './core.js';
+import { html, render, $, $$, api, state, sudo, onSubmit, act, refreshMe, safeUrl, link, row, Cancelled } from './core.js';
 import { loginView, frame } from './auth.js';
 
 /** The request as the service sent it; a repeated parameter becomes a list, which the API refuses. */
@@ -10,7 +10,8 @@ function requestFrom(search) {
   return out;
 }
 
-const logo = (c) => (safeUrl(c.logo) ? html`<img class="svc-logo" src="${c.logo}" alt="" width="56" height="56" referrerpolicy="no-referrer">` : html`<span class="svc-logo tile" aria-hidden="true">${c.name.slice(0, 1)}</span>`);
+/** The picture of a service, or its initial on a leaning tile. */
+const logo = (c, slot = '') => html`<sav-avatar ${slot ? html`slot="${slot}"` : ''} size="lg" label="${c.name}" ${safeUrl(c.logo) ? html`image="${c.logo}" shape="square"` : html`shape="tilt" variant="primary"`}></sav-avatar>`;
 export { logo };
 
 const leave = (el, url) => { render(el, frame(t('redirecting'), '', html`<sav-spinner></sav-spinner>`)); location.replace(url); };
@@ -26,12 +27,12 @@ export async function authorizeView(el) {
   const again = () => authorizeView(el);
   if (r.status === 'login') return loginView(el, { done: again, client: r.client, hint: r.loginHint });
   if (r.status === 'mfa_setup') {
-    render(el, frame(r.client.name, t('mfa_needed', { name: r.client.name }), html`<sav-button href="/security" block>${t('go_security')}</sav-button><button type="button" class="link" data-deny>${t('deny')}</button>`));
+    render(el, frame(r.client.name, t('mfa_needed', { name: r.client.name }), html`<sav-button href="/security" block>${t('go_security')}</sav-button>${link(t('deny'), 'data-deny')}`));
     $('[data-deny]', el).addEventListener('click', async () => leave(el, (await api('oauth.deny', { request })).url));
     return;
   }
   if (r.status === 'reauth') {
-    render(el, frame(t('reauth_title'), t('reauth_text', { name: r.client.name }), html`<sav-button block size="lg" data-go>${t('continue')}</sav-button><button type="button" class="link" data-deny>${t('deny')}</button>`));
+    render(el, frame(t('reauth_title'), t('reauth_text', { name: r.client.name }), html`<sav-button block size="lg" data-go>${t('continue')}</sav-button>${link(t('deny'), 'data-deny')}`));
     $('[data-go]', el).addEventListener('click', (e) => act(e.currentTarget, async () => { await sudo(); await refreshMe(); await again(); }));
     $('[data-deny]', el).addEventListener('click', async () => leave(el, (await api('oauth.deny', { request })).url));
     return;
@@ -43,19 +44,16 @@ export async function authorizeView(el) {
 
   const c = r.client, need = r.scopes.filter((s) => s.required && s.scope !== 'openid'), opt = r.scopes.filter((s) => !s.required);
   const value = (s) => ({ profile: r.preview.name, email: '', birthdate: r.preview.birthdate || t('no_birthdate') }[s] || '');
-  render(el, html`<div class="auth"><section class="auth-card layered consent">
-    <div class="pair">${logo(c)}<sav-icon name="chevron-right"></sav-icon><img src="/assets/logo.svg" alt="SavAccount" width="56" height="56"></div>
-    <h1>${t('consent_title', { name: c.name })}</h1>${c.description ? html`<p class="muted">${c.description}</p>` : ''}
-    <p class="who"><sav-icon name="user-round"></sav-icon>${t('consent_as', { email: state.user.email })} · <button type="button" class="link" data-switch>${t('switch_account')}</button></p>
+  const gets = (icon, title, text = '') => row({ icon, title, text });
+  render(el, frame(t('consent_title', { name: c.name }), c.description, html`
+    <sav-list appearance="plain" class="who">${row({ icon: 'user-round', title: t('consent_as', { email: state.user.email }), end: link(t('switch_account'), 'data-switch') })}</sav-list>
     <form class="stack">
-      <div><h2>${t('consent_gets')}</h2><ul class="scopes"><li><sav-icon name="check"></sav-icon><span>${t('scope_openid')}</span></li>
-        ${need.map((s) => html`<li><sav-icon name="check"></sav-icon><span>${t('scope_' + s.scope)}${value(s.scope) ? html`<small>${value(s.scope)}</small>` : ''}</span></li>`)}</ul></div>
-      ${opt.length ? html`<div><h2>${t('consent_optional')}</h2><div class="stack tight">${opt.map((s) => html`<sav-switch data-scope="${s.scope}" ${s.granted ? html`checked` : ''}>${t('scope_' + s.scope)}</sav-switch>`)}</div></div>` : ''}
-      ${r.scopes.some((s) => s.scope === 'email') ? html`<sav-select id="shareEmail" label="${t('which_email')}" value="${r.emailId}">${r.emails.map((e) => html`<option value="${e.id}">${e.email}</option>`)}</sav-select>` : ''}
+      <div><sav-label appearance="soft">${t('consent_gets')}</sav-label><sav-list appearance="plain" class="points">${gets('check', t('scope_openid'))}${need.map((s) => gets('check', t('scope_' + s.scope), value(s.scope)))}</sav-list></div>
+      ${opt.length ? html`<div class="stack tight"><div><sav-label appearance="soft" variant="neutral">${t('consent_optional')}</sav-label></div>${opt.map((s) => html`<sav-switch data-scope="${s.scope}" ${s.granted ? html`checked` : ''}>${t('scope_' + s.scope)}</sav-switch>`)}</div>` : ''}
+      ${r.scopes.some((s) => s.scope === 'email') ? html`<sav-select id="shareEmail" label="${t('which_email')}" value="${r.emailId}" sheet-on-mobile>${r.emails.map((e) => html`<option value="${e.id}">${e.email}</option>`)}</sav-select>` : ''}
       <div class="actions"><sav-button type="button" appearance="outline" variant="neutral" data-deny>${t('deny')}</sav-button><sav-button type="submit">${t('allow')}</sav-button></div>
-    </form>
-    <p class="small muted">${safeUrl(c.privacy) ? html`<a href="${c.privacy}" target="_blank" rel="noopener noreferrer">${t('its_privacy')}</a>` : ''} ${safeUrl(c.terms) ? html`<a href="${c.terms}" target="_blank" rel="noopener noreferrer">${t('its_terms')}</a>` : ''}</p>
-  </section></div>`);
+    </form>`, safeUrl(c.privacy) || safeUrl(c.terms) ? html`${[[c.privacy, 'its_privacy'], [c.terms, 'its_terms']].filter(([u]) => safeUrl(u)).map(([u, k]) => html`<sav-button appearance="link" variant="neutral" size="sm" href="${u}" target="_blank" rel="noopener noreferrer">${t(k)}</sav-button>`)}` : '',
+  html`<div class="pair">${logo(c)}<sav-icon name="chevron-right"></sav-icon><img src="/assets/logo.svg" alt="SavAccount" width="52" height="52"></div>`));
   $('[data-deny]', el).addEventListener('click', (e) => act(e.currentTarget, async () => leave(el, (await api('oauth.deny', { request })).url)));
   $('[data-switch]', el).addEventListener('click', async () => { await api('auth.logout', {}); state.user = null; state.csrf = ''; await again(); });
   onSubmit($('form', el), async () => {

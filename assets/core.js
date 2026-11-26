@@ -54,7 +54,7 @@ export const toast = (text, variant = 'success') => window.Sav.toast(text, { var
 // ---------- forms
 
 /** Runs fn(data) on submit: spinner on the button, error above the form. */
-export function onSubmit(form, fn) {
+export function onSubmit(form, fn, button) {
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     if (form.dataset.busy) return;
@@ -63,7 +63,7 @@ export function onSubmit(form, fn) {
     if (bad) { fields.forEach((f) => f.markTouched?.()); bad.reportValidity?.(); bad.focus?.(); return; }
     const data = {};
     for (const f of fields) data[f.getAttribute('name')] = /^SAV-(CHECKBOX|SWITCH)$/.test(f.tagName) ? f.checked : f.value;
-    const btn = $('sav-button[type="submit"]', form);
+    const btn = button || $('sav-button[type="submit"]', form);
     form.dataset.busy = '1';
     if (btn) btn.loading = true;
     showError(form, '');
@@ -102,20 +102,23 @@ export async function act(btn, fn) {
 export class Cancelled extends Error {}
 
 /** Opens a dialog with a form; resolves with what `submit` returns, rejects with Cancelled when closed. */
-export function dialog({ label, body, ok = t('continue'), variant = 'primary', cancel = true, submit, setup }) {
+export function dialog({ label, body, ok = t('continue'), variant = 'primary', cancel = true, wide = false, submit, setup }) {
   return new Promise((resolve, reject) => {
     const d = document.createElement('sav-dialog');
     d.setAttribute('label', label);
     d.setAttribute('sheet-on-mobile', '');
-    render(d, html`<form class="stack" id="dlgForm">${body}
-      <div class="actions">${cancel ? html`<sav-button type="button" appearance="ghost" variant="neutral" data-cancel>${t('cancel')}</sav-button>` : ''}
-      <sav-button type="submit" variant="${variant}">${ok}</sav-button></div></form>`);
+    if (wide) d.className = 'wide';
+    render(d, html`<form class="stack">${body}</form>
+      ${cancel ? html`<sav-button slot="footer" type="button" appearance="ghost" variant="neutral" data-cancel>${t('cancel')}</sav-button>` : ''}
+      <sav-button slot="footer" type="button" variant="${variant}" data-ok>${ok}</sav-button>`);
     document.body.append(d);
+    const form = $('form', d);
     let done = false;
     const close = (fn, v) => { if (done) return; done = true; fn(v); d.hide(); setTimeout(() => d.remove(), 600); };
     $('[data-cancel]', d)?.addEventListener('click', () => close(reject, new Cancelled()));
+    $('[data-ok]', d).addEventListener('click', () => form.requestSubmit());
     d.addEventListener('sav-hide', (e) => { if (e.target === d) close(reject, new Cancelled()); });
-    onSubmit($('form', d), async (data) => { const r = submit ? await submit(data, d) : data; close(resolve, r ?? true); });
+    onSubmit(form, async (data) => { const r = submit ? await submit(data, d) : data; close(resolve, r ?? true); }, $('[data-ok]', d));
     setup?.(d);
     requestAnimationFrame(() => d.show());
   });
@@ -130,8 +133,8 @@ export function mfaBody(mfa, method) {
     ${method === 'recovery'
       ? html`<sav-input name="code" label="${t('recovery_code')}" required autocomplete="off" spellcheck="false" maxlength="20"></sav-input>`
       : html`<sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp>`}
-    <div class="links">${method === 'email' ? html`<button type="button" class="link" data-resend>${t('resend')}</button>` : ''}
-      ${other.map((m) => html`<button type="button" class="link" data-method="${m}">${t('use_' + m)}</button>`)}</div>`;
+    <div class="links">${method === 'email' ? link(t('resend'), 'data-resend') : ''}
+      ${other.map((m) => html`<sav-button type="button" appearance="link" size="sm" data-method="${m}">${t('use_' + m)}</sav-button>`)}</div>`;
 }
 
 export function wireMfa(root, mfa, redraw) {
@@ -182,6 +185,11 @@ async function mfaDialog(mfa) {
     } catch (e) { if (!next) throw e; method = next; }
   }
 }
+
+/** A link that does something on the page: a button with the look of a link. */
+export const link = (text, attr) => html`<sav-button type="button" appearance="link" size="sm" ${new Safe(attr)}>${text}</sav-button>`;
+/** Rows of sav-list with an icon, a title, a description and what goes at the end. */
+export const row = ({ icon, prefix, title, text = '', end = '', attr = '' }) => html`<sav-list-item ${new Safe(attr)} description="${text}">${prefix || html`<sav-icon slot="prefix" name="${icon}"></sav-icon>`}${title}${end ? html`<div slot="suffix" class="end">${end}</div>` : ''}</sav-list-item>`;
 
 // ---------- dates
 

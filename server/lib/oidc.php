@@ -28,7 +28,13 @@ function client_by_id($clientId): ?array
 function public_client(array $c): array
 {
     return ['name' => $c['name'], 'description' => $c['description'], 'homepage' => $c['homepage_url'], 'logo' => $c['logo_url'],
-        'privacy' => $c['privacy_url'], 'terms' => $c['terms_url'], 'active' => $c['status'] === 'active'];
+        'privacy' => $c['privacy_url'], 'terms' => $c['terms_url'], 'active' => client_on($c), 'verified' => !empty($c['verified_at'])];
+}
+
+/** A service can be used: switched on by its owner and not stopped by an administrator. */
+function client_on(array $c): bool
+{
+    return $c['status'] === 'active' && empty($c['blocked_at']);
 }
 
 function scope_sort(array $scopes): array
@@ -153,7 +159,7 @@ function authz_request(array $p): array
     if (!$client) fail('client_unknown', 404);
     $redirect = $get('redirect_uri', 500);
     if ($redirect === '' || !redirect_allowed($client, $redirect)) fail('redirect_invalid', 400, ['client' => $client['name']]);
-    if ($client['status'] !== 'active') fail('client_disabled', 403, ['client' => $client['name']]);
+    if (!client_on($client)) fail('client_disabled', 403, ['client' => $client['name']]);
 
     $req = ['client' => $client, 'redirect_uri' => $redirect, 'state' => $get('state', 1000), 'nonce' => $get('nonce', 255), 'pkce' => $get('code_challenge', 43)];
     if (isset($p['state']) && $req['state'] === '' && $p['state'] !== '') authz_error($req, 'invalid_request', 'state too long');
@@ -259,7 +265,7 @@ function token_client(array $p): array
         $id = $bid;
     }
     $c = client_by_id($id);
-    $good = $c && $c['status'] === 'active' && ($c['type'] === 'public'
+    $good = $c && client_on($c) && ($c['type'] === 'public'
         ? $secret === ''
         : hash_equals((string)$c['secret_hash'], token_hash($secret)));
     if (!$good) {
@@ -293,7 +299,7 @@ function live_grant(array $t): ?array
     $u = user_row((int)$t['user_id']);
     $g = one('SELECT * FROM ' . t('grants') . ' WHERE user_id = ? AND client_id = ?', [$t['user_id'], $t['client_id']]);
     $c = client_row((int)$t['client_id']);
-    if (!$u || $u['status'] !== 'active' || !$g || !$c || $c['status'] !== 'active') return null;
+    if (!$u || $u['status'] !== 'active' || !$g || !$c || !client_on($c)) return null;
     $scopes = scope_sort(array_intersect(explode(' ', $t['scopes']), explode(' ', $g['scopes']), client_scopes($c)));
     return ['user' => $u, 'grant' => $g, 'client' => $c, 'scopes' => $scopes];
 }

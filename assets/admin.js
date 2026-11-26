@@ -4,7 +4,7 @@ import { html, render, $, $$, api, state, toast, act, dialog, confirmBox, withSu
 import { head, card } from './account.js';
 import { logo } from './oauth.js';
 
-const locked = (el) => render(el, html`${head(t('nav_admin'), '')}${card('', html`<sav-empty-state icon="shield-check" heading="${t('mfa_title')}" text="${t('admin_mfa')}"><sav-button href="/security">${t('go_security')}</sav-button></sav-empty-state>`)}`);
+const locked = (el, title = t('nav_admin'), text = t('admin_mfa')) => render(el, html`${head(title, '')}${card('', html`<sav-empty-state icon="shield-check" heading="${t('mfa_title')}" text="${text}"><sav-button href="/security">${t('go_security')}</sav-button></sav-empty-state>`)}`);
 /** A value to copy, in a field that cannot be changed. */
 const copyField = (label, value) => html`<sav-input readonly class="mono" label="${label}" value="${value}"><sav-copy-button slot="suffix" appearance="ghost" size="sm" value="${value}" copy-label="${t('copy')}" success-label="${t('copied')}"></sav-copy-button></sav-input>`;
 
@@ -20,7 +20,7 @@ async function secretBox(clientId, secret) {
   } catch (e) { /* closed with the X */ }
 }
 
-async function editService(c) {
+async function editService(c, mine) {
   const level = (s) => (!c ? (s === 'profile' || s === 'email' ? 'required' : 'no') : c.required.includes(s) ? 'required' : c.optional.includes(s) ? 'optional' : 'no');
   const lines = (v) => v.split('\n').map((x) => x.trim()).filter(Boolean);
   return sudoDialog({
@@ -36,40 +36,77 @@ async function editService(c) {
       <sav-input name="privacy" type="url" label="${t('svc_privacy')}" value="${c?.privacy || ''}" maxlength="500"></sav-input>
       <sav-input name="terms" type="url" label="${t('svc_terms')}" value="${c?.terms || ''}" maxlength="500"></sav-input>
       <sav-switch name="require2fa" ${c?.require2fa ? html`checked` : ''}>${t('svc_2fa')}</sav-switch>
-      ${c ? '' : html`<sav-switch name="pairwise" checked>${t('svc_pairwise')}</sav-switch>`}`,
-  }, (d) => api('admin.client.save', {
-    ...(c ? { id: c.id } : { type: d.type, pairwise: d.pairwise }),
+      ${c ? '' : html`<sav-switch name="pairwise" checked>${t('svc_pairwise')}</sav-switch>`}
+      ${c?.verified && !state.user.admin ? html`<sav-alert variant="neutral">${t('svc_recheck')}</sav-alert>` : ''}`,
+  }, (d) => api('services.save', {
+    ...(c ? { id: c.id } : { type: d.type, pairwise: d.pairwise, mine: !!mine }),
     name: d.name, description: d.description, homepage: d.homepage, logo: d.logo, privacy: d.privacy, terms: d.terms, require2fa: d.require2fa,
     redirectUris: lines(d.redirectUris), logoutUris: lines(d.logoutUris),
     required: SHARED.filter((s) => d['scope_' + s] === 'required'), optional: SHARED.filter((s) => d['scope_' + s] === 'optional'),
   }));
 }
 
+/** The state of a service in a few badges. */
+const badges = (c) => html`${!c.enabled ? html`<sav-badge appearance="soft" variant="warning">${t('suspended')}</sav-badge>` : c.blocked ? '' : html`<sav-badge appearance="soft" variant="success">${t('svc_enabled')}</sav-badge>`}
+  ${c.blocked ? html` <sav-badge appearance="solid" variant="danger">${t('svc_blocked')}</sav-badge>` : ''}${c.verified ? html` <sav-badge appearance="soft" variant="primary"><sav-icon slot="prefix" name="badge-check"></sav-icon>${t('verified_service')}</sav-badge>` : html` <sav-badge appearance="outline" variant="warning">${t('unverified')}</sav-badge>`}`;
+
+/** Cards of services; `master` adds the owner and the review buttons. */
+function serviceCards(el, clients, { master, again }) {
+  render(el, html`${clients.map((c) => html`<sav-card data-client="${c.id}">
+    <sav-list slot="header" appearance="plain" class="flat">${row({ prefix: logo(c, 'prefix'), title: html`${c.name} ${badges(c)}`,
+      text: `${master ? (c.owner ? `${c.owner.name} · ${c.owner.email} · ` : `${t('svc_by_admins')} · `) : ''}${t('svc_users', { n: c.users })} · ${t('last_seen', { date: dateTime(c.lastUsedAt) })}` })}</sav-list>
+    <div class="stack">${c.blocked && !master ? html`<sav-alert variant="danger">${t('svc_blocked_text')}</sav-alert>` : ''}${!c.verified && !master ? html`<sav-alert variant="warning">${t('svc_unverified_text')}</sav-alert>` : ''}
+    ${copyField('client_id', c.clientId)}
+    <div class="tags">${c.required.map((s) => html`<sav-tag variant="primary">${s}</sav-tag>`)}${c.optional.map((s) => html`<sav-tag>${s}</sav-tag>`)}${c.require2fa ? html`<sav-tag variant="success">2FA</sav-tag>` : ''}<sav-tag>${c.type}</sav-tag></div>
+    ${master && c.redirectUris?.length ? html`<p class="muted small break">${c.redirectUris.join(' · ')}</p>` : ''}</div>
+    <div slot="footer" class="actions"><sav-button size="sm" appearance="ghost" variant="danger" data-delete>${t('svc_delete')}</sav-button>${c.type === 'confidential' ? html`<sav-button size="sm" appearance="outline" variant="neutral" data-secret>${t('svc_secret')}</sav-button>` : ''}
+      ${master ? html`<sav-button size="sm" appearance="outline" variant="${c.blocked ? 'success' : 'danger'}" data-block>${c.blocked ? t('svc_unblock') : t('svc_block')}</sav-button>
+        <sav-button size="sm" appearance="${c.verified ? 'outline' : 'solid'}" variant="${c.verified ? 'neutral' : 'success'}" data-verify>${c.verified ? t('svc_unverify') : t('svc_verify')}</sav-button>` : ''}
+      <sav-button size="sm" appearance="outline" variant="${c.enabled ? 'warning' : 'success'}" data-status>${c.enabled ? t('svc_disable') : t('svc_enable')}</sav-button><sav-button size="sm" data-edit>${t('edit')}</sav-button></div></sav-card>`)}`);
+  $$('[data-client]', el).forEach((box) => {
+    const c = clients.find((x) => x.id === Number(box.dataset.client));
+    const on = (sel, fn) => $(sel, box)?.addEventListener('click', (e) => act(e.currentTarget, async () => { await fn(); await again(); }));
+    on('[data-edit]', async () => { await editService(c); toast(t('saved')); });
+    on('[data-secret]', async () => { await confirmBox(t('svc_secret'), t('svc_secret_text'), t('continue')); const x = await withSudo(() => api('services.secret', { id: c.id })); await secretBox(c.clientId, x.secret); });
+    on('[data-status]', async () => { if (c.enabled) await confirmBox(t('svc_disable'), t('svc_disable_text', { name: c.name }), t('svc_disable'), 'warning'); await withSudo(() => api('services.status', { id: c.id, active: !c.enabled })); });
+    on('[data-delete]', () => sudoDialog({ label: t('svc_delete'), ok: t('svc_delete'), variant: 'danger', body: html`<p>${t('svc_delete_text', { name: c.name })}</p><sav-input name="confirm" label="${c.name}" required autocomplete="off"></sav-input>` }, (d) => api('services.delete', { id: c.id, confirm: d.confirm })));
+    on('[data-verify]', async () => { await withSudo(() => api('admin.service.review', { id: c.id, verified: !c.verified })); toast(t('saved')); });
+    on('[data-block]', async () => { if (!c.blocked) await confirmBox(t('svc_block'), t('svc_block_text', { name: c.name }), t('svc_block')); await withSudo(() => api('admin.service.review', { id: c.id, blocked: !c.blocked })); toast(t('saved')); });
+  });
+}
+
+const newService = async (el, again, mine) => {
+  const x = await editService(null, mine);
+  if (x.secret) await secretBox(x.client.clientId, x.secret);
+  await again();
+};
+
+/** /services: the services of this person. */
+export async function myServicesView(el) {
+  let r;
+  try { r = await api('services.mine'); } catch (e) { if (e instanceof ApiError && e.code === 'mfa_required') return locked(el, t('nav_my_services'), t('dev_mfa')); throw e; }
+  const full = r.max !== null && r.clients.length >= r.max;
+  render(el, html`${head(t('nav_my_services'), t('dev_text'), full ? '' : html`<sav-button data-new><sav-icon slot="prefix" name="plus"></sav-icon>${t('new_service')}</sav-button>`)}
+    ${full ? html`<sav-alert variant="neutral">${t('services_full', { max: r.max })}</sav-alert>` : ''}
+    <div class="stack list"></div>
+    ${card('', html`<p class="muted">${t('dev_docs')}</p>`, { foot: html`<sav-button appearance="outline" variant="neutral" href="/docs"><sav-icon slot="prefix" name="book-open"></sav-icon>Docs</sav-button>` })}`);
+  const again = () => myServicesView(el);
+  $('[data-new]', el)?.addEventListener('click', (e) => act(e.currentTarget, () => newService(el, again, true)));
+  if (r.clients.length) serviceCards($('.list', el), r.clients, { master: false, again });
+  else render($('.list', el), card('', html`<sav-empty-state icon="plug" heading="${t('dev_none')}" text="${t('dev_none_text')}"></sav-empty-state>`));
+}
+
+/** /admin: every service, the ones to check first. */
 export async function servicesView(el) {
   let r;
-  try { r = await api('admin.clients'); } catch (e) { if (e instanceof ApiError && e.code === 'mfa_required') return locked(el); throw e; }
+  try { r = await api('admin.services'); } catch (e) { if (e instanceof ApiError && e.code === 'mfa_required') return locked(el); throw e; }
   render(el, html`${head(t('nav_admin'), t('admin_text'), html`<sav-button data-new><sav-icon slot="prefix" name="plus"></sav-icon>${t('new_service')}</sav-button>`)}
-    <sav-grid min="7.6rem" gap="1.2rem" class="stats"><sav-stat label="${t('stat_users')}" value="${r.stats.users}" icon="users"></sav-stat><sav-stat label="${t('stat_2fa')}" value="${r.stats.twoStep}" icon="shield-check"></sav-stat><sav-stat label="${t('stat_sessions')}" value="${r.stats.sessions}" icon="monitor"></sav-stat></sav-grid>
-    ${r.clients.length ? r.clients.map((c) => html`<sav-card data-client="${c.id}">
-      <sav-list slot="header" appearance="plain" class="flat">${row({ prefix: logo(c, 'prefix'), title: html`${c.name} <sav-badge appearance="soft" variant="${c.active ? 'success' : 'warning'}">${c.active ? t('svc_enabled') : t('suspended')}</sav-badge>`, text: `${t('svc_users', { n: c.users })} · ${t('last_seen', { date: dateTime(c.lastUsedAt) })}` })}</sav-list>
-      <div class="stack">${copyField('client_id', c.clientId)}
-      <div class="tags">${c.required.map((s) => html`<sav-tag variant="primary">${s}</sav-tag>`)}${c.optional.map((s) => html`<sav-tag>${s}</sav-tag>`)}${c.require2fa ? html`<sav-tag variant="success">2FA</sav-tag>` : ''}<sav-tag>${c.type}</sav-tag></div></div>
-      <div slot="footer" class="actions"><sav-button size="sm" appearance="ghost" variant="danger" data-delete>${t('svc_delete')}</sav-button>${c.type === 'confidential' ? html`<sav-button size="sm" appearance="outline" variant="neutral" data-secret>${t('svc_secret')}</sav-button>` : ''}
-        <sav-button size="sm" appearance="outline" variant="${c.active ? 'warning' : 'success'}" data-status>${c.active ? t('svc_disable') : t('svc_enable')}</sav-button><sav-button size="sm" data-edit>${t('edit')}</sav-button></div></sav-card>`)
-      : card('', html`<sav-empty-state icon="blocks" heading="${t('svc_none')}" text="${t('svc_none_text')}"></sav-empty-state>`)}`);
-  $('[data-new]', el).addEventListener('click', (e) => act(e.currentTarget, async () => {
-    const x = await editService(null);
-    if (x.secret) await secretBox(x.client.clientId, x.secret);
-    await servicesView(el);
-  }));
-  $$('[data-client]', el).forEach((box) => {
-    const c = r.clients.find((x) => x.id === Number(box.dataset.client));
-    const on = (sel, fn) => $(sel, box)?.addEventListener('click', (e) => act(e.currentTarget, async () => { await fn(); await servicesView(el); }));
-    on('[data-edit]', async () => { await editService(c); toast(t('saved')); });
-    on('[data-secret]', async () => { await confirmBox(t('svc_secret'), t('svc_secret_text'), t('continue')); const x = await withSudo(() => api('admin.client.secret', { id: c.id })); await secretBox(c.clientId, x.secret); });
-    on('[data-status]', async () => { if (c.active) await confirmBox(t('svc_disable'), t('svc_disable_text', { name: c.name }), t('svc_disable'), 'warning'); await withSudo(() => api('admin.client.status', { id: c.id, active: !c.active })); });
-    on('[data-delete]', () => sudoDialog({ label: t('svc_delete'), ok: t('svc_delete'), variant: 'danger', body: html`<p>${t('svc_delete_text', { name: c.name })}</p><sav-input name="confirm" label="${c.name}" required autocomplete="off"></sav-input>` }, (d) => api('admin.client.delete', { id: c.id, confirm: d.confirm })));
-  });
+    <sav-grid min="7.6rem" gap="1.2rem" class="stats"><sav-stat label="${t('stat_check')}" value="${r.stats.toCheck}" icon="badge-alert"></sav-stat><sav-stat label="${t('stat_users')}" value="${r.stats.users}" icon="users"></sav-stat><sav-stat label="${t('stat_2fa')}" value="${r.stats.twoStep}" icon="shield-check"></sav-stat><sav-stat label="${t('stat_sessions')}" value="${r.stats.sessions}" icon="monitor"></sav-stat></sav-grid>
+    <div class="stack list"></div>`);
+  const again = () => servicesView(el);
+  $('[data-new]', el).addEventListener('click', (e) => act(e.currentTarget, () => newService(el, again, false)));
+  if (r.clients.length) serviceCards($('.list', el), r.clients, { master: true, again });
+  else render($('.list', el), card('', html`<sav-empty-state icon="blocks" heading="${t('svc_none')}" text="${t('svc_none_text')}"></sav-empty-state>`));
 }
 
 export async function usersView(el, _, search = '') {

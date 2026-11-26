@@ -4,7 +4,7 @@ import { html, render, $, $$, api, state, refreshMe, ApiError } from './core.js'
 import { loginView, registerView, forgotView, resetView, linkView, remembered } from './auth.js';
 import { authorizeView, logoutView } from './oauth.js';
 import { profileView, emailsView, securityView, appsView, activityView } from './account.js';
-import { servicesView, usersView } from './admin.js';
+import { servicesView, usersView, myServicesView } from './admin.js';
 import { docsView } from './docs.js';
 import { landingView, privacyView, termsView, notFoundView } from './pages.js';
 
@@ -18,6 +18,7 @@ const ROUTES = {
   '/authorize': [authorizeView, 'bare', 'login'], '/logout': [logoutView, 'bare', 'logout'],
   '/account': [profileView, 'account', 'nav_profile', 'user-round'], '/emails': [emailsView, 'account', 'nav_emails', 'at-sign'], '/security': [securityView, 'account', 'nav_security', 'shield-check'],
   '/apps': [appsView, 'account', 'nav_apps', 'blocks'], '/activity': [activityView, 'account', 'nav_activity', 'activity'],
+  '/services': [myServicesView, 'dev', 'nav_my_services', 'plug'],
   '/admin': [servicesView, 'admin', 'nav_admin', 'settings'], '/admin/users': [usersView, 'admin', 'nav_users', 'users'],
   '/privacy': [privacyView, 'public', 'privacy'], '/terms': [termsView, 'public', 'terms'], '/docs': [docsView, 'wide', 'docs'],
 };
@@ -45,6 +46,7 @@ const initials = () => `${state.user.firstName} ${state.user.lastName}`;
 const accountMenu = () => html`<sav-dropdown slot="actions" id="account" placement="bottom-end" sheet-on-mobile label="${initials()}">
   <sav-avatar slot="trigger" button size="sm" variant="primary" shape="tilt" label="${initials()}"></sav-avatar>
   ${[['/account', 'user-round', 'nav_profile'], ['/security', 'shield-check', 'nav_security']].map(([p, i, k]) => item(p, i, t(k)))}
+  <sav-divider></sav-divider>${item('/services', 'plug', t('nav_my_services'))}
   ${state.user.admin ? html`<sav-divider></sav-divider>${item('/admin', 'settings', t('nav_admin'))}${item('/admin/users', 'users', t('nav_users'))}` : ''}
   <sav-divider></sav-divider>${item('/docs', 'book-open', t('docs'))}
   <sav-menu-item value="logout" variant="danger"><sav-icon slot="prefix" name="log-out"></sav-icon>${t('logout')}</sav-menu-item></sav-dropdown>`;
@@ -68,6 +70,7 @@ const ADMIN = Object.entries(ROUTES).filter(([, r]) => r[1] === 'admin');
 /** Computers: a list; tablets: a rail of icons (see fitMenu); phones: the bar at the bottom. */
 const sideMenu = (path) => html`<aside class="side"><sav-menu class="side-menu" label="${t('nav_label')}">
   <sav-menu-label>${t('account')}</sav-menu-label>${SECTIONS.map(([p, r]) => item(p, r[3], t(r[2]), p === path))}
+  <sav-divider></sav-divider><sav-menu-label>${t('developers')}</sav-menu-label>${item('/services', 'plug', t('nav_my_services'), path === '/services')}
   ${state.user.admin ? html`<sav-divider></sav-divider><sav-menu-label>${t('admin')}</sav-menu-label>${ADMIN.map(([p, r]) => item(p, r[3], t(r[2]), p === path))}` : ''}</sav-menu></aside>`;
 const bottomBar = (path) => html`<sav-bottom-nav fixed mobile-only label="${t('nav_label')}">${SECTIONS.map(([p, r]) => html`<sav-bottom-nav-item icon="${r[3]}" label="${t('short_' + r[2])}" href="${p}" value="${p}" ${p === path ? html`current` : ''}></sav-bottom-nav-item>`)}</sav-bottom-nav>`;
 const adminTabs = (path) => html`<sav-tabs class="admin-tabs" appearance="segmented" active="${path}">${ADMIN.map(([p, r]) => html`<sav-tab name="${p}" label="${t(r[2])}"></sav-tab>`)}</sav-tabs>`;
@@ -87,7 +90,7 @@ export async function route() {
   if (mine !== turn) return;
   if (path === '/developers') return go('/docs', true);
   if (path === '/' && state.user) return go('/account', true);
-  const inside = kind === 'account' || kind === 'admin';
+  const inside = kind === 'account' || kind === 'admin' || kind === 'dev';
   if (inside && !state.user) return go('/login', true);
   if (kind === 'admin' && !state.user.admin) return go('/account', true);
   if (['/login', '/register'].includes(path) && state.user) return go(remembered(), true);

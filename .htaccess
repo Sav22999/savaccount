@@ -28,7 +28,7 @@ RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests|server)(/|$)
   # The server
   RewriteRule ^(api/.+|cron/cleanup|oauth/(token|userinfo|revoke|jwks)|\.well-known/(openid-configuration|oauth-authorization-server))$ api.php [L]
   # The pages of the site: one HTML file
-  RewriteRule ^(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|admin|admin/users|privacy|terms|docs|developers)/?$ index.html [L]
+  RewriteRule ^(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|services|admin|admin/users|privacy|terms|docs|developers)/?$ index.html [L]
 </IfModule>
 ErrorDocument 404 /index.html
 

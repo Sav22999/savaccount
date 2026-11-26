@@ -46,6 +46,7 @@ export async function authorizeView(el) {
   const value = (s) => ({ profile: r.preview.name, email: '', birthdate: r.preview.birthdate || t('no_birthdate') }[s] || '');
   const gets = (icon, title, text = '') => row({ icon, title, text });
   render(el, frame(t('consent_title', { name: c.name }), c.description, html`
+    ${c.verified ? '' : html`<sav-alert variant="warning" heading="${t('unverified')}">${t('unverified_consent', { name: c.name })}</sav-alert>`}
     <sav-list appearance="plain" class="who">${row({ icon: 'user-round', title: t('consent_as', { email: state.user.email }), end: link(t('switch_account'), 'data-switch') })}</sav-list>
     <form class="stack">
       <div><sav-label appearance="soft">${t('consent_gets')}</sav-label><sav-list appearance="plain" class="points">${gets('check', t('scope_openid'))}${need.map((s) => gets('check', t('scope_' + s.scope), value(s.scope)))}</sav-list></div>

@@ -29,9 +29,9 @@ set_exception_handler(function (Throwable $e) {
 const OIDC = ['oauth/token' => 'oidc.token', 'oauth/userinfo' => 'oidc.userinfo', 'oauth/revoke' => 'oidc.revoke', 'oauth/jwks' => 'oidc.jwks',
     '.well-known/openid-configuration' => 'oidc.config', '.well-known/oauth-authorization-server' => 'oidc.config'];
 // what can be read with GET; everything else is a POST
-const READABLE = ['auth.me', 'emails.list', 'sessions.list', 'events.list', 'apps.list', 'admin.clients', 'health', 'health.mail', 'oidc.config', 'oidc.jwks', 'oidc.userinfo', 'cron.cleanup'];
+const READABLE = ['auth.me', 'emails.list', 'sessions.list', 'events.list', 'apps.list', 'services.mine', 'admin.services', 'health', 'health.mail', 'oidc.config', 'oidc.jwks', 'oidc.userinfo', 'cron.cleanup'];
 const FILES = ['auth' => 'auth', 'profile' => 'account', 'emails' => 'account', 'password' => 'account', '2fa' => 'account', 'sessions' => 'account', 'events' => 'account',
-    'apps' => 'account', 'account' => 'account', 'oauth' => 'oidc', 'oidc' => 'oidc', 'admin' => 'admin', 'health' => 'system', 'cron' => 'system'];
+    'apps' => 'account', 'account' => 'account', 'oauth' => 'oidc', 'oidc' => 'oidc', 'admin' => 'admin', 'services' => 'services', 'health' => 'system', 'cron' => 'system'];
 
 if (!credentials() || !cfg('enabled')) fail('unavailable', 503);
 if (!is_https() && !is_local_site()) fail('https_required', 403);
@@ -65,7 +65,7 @@ if ($method === 'HEAD') $method = $_SERVER['REQUEST_METHOD'] = 'GET';
 if (!in_array($method, ['GET', 'POST'], true)) fail('bad_method', 405);
 if ($method === 'GET' && !in_array($r, READABLE, true)) fail('bad_method', 405);
 
-$file = FILES[explode('.', $r)[0]] ?? null;
+$file = in_array($r, ['admin.services', 'admin.service.review'], true) ? 'services' : FILES[explode('.', $r)[0]] ?? null;
 $routes = $file ? require __DIR__ . "/server/lib/routes/$file.php" : [];
 if (!isset($routes[$r])) fail('not_found', 404);
 housekeeping();

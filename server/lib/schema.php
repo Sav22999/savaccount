@@ -9,7 +9,8 @@
  * recovery_codes  single-use codes for when the second step is not available
  * attempts        rate limits (keyed hash of the IP address or email)
  * events          security log of an account (90 days)
- * clients         the services that can use SavAccount
+ * clients         the services that can use SavAccount: made by a user (owner_id) or by an administrator (owner_id NULL);
+ *                 verified_at = checked by an administrator, blocked_at = stopped by an administrator
  * grants          what a user shares with a service
  * codes, tokens   OAuth authorization codes, access and refresh tokens (hashed)
  * signing_keys    RSA keys that sign the ID tokens (private part encrypted)
@@ -142,9 +143,14 @@ function schema_statements(string $p): array
             `pairwise` TINYINT(1) NOT NULL DEFAULT 1,
             `require_2fa` TINYINT(1) NOT NULL DEFAULT 0,
             `status` ENUM('active','disabled') NOT NULL DEFAULT 'active',
+            `owner_id` INT UNSIGNED NULL,
+            `verified_at` DATETIME NULL,
+            `blocked_at` DATETIME NULL,
             `created_at` DATETIME NOT NULL,
             `updated_at` DATETIME NOT NULL,
-            UNIQUE KEY `uq_client` (`client_id`)
+            UNIQUE KEY `uq_client` (`client_id`),
+            KEY `ix_owner` (`owner_id`),
+            " . $fk('cl_owner', 'owner_id', 'users') . "
         ) $e",
         "CREATE TABLE IF NOT EXISTS `{$p}grants` (
             `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -209,8 +215,31 @@ function schema_statements(string $p): array
     ];
 }
 
+/**
+ * Version 2: services made by the users. The services that existed were made by administrators: they count as verified.
+ * Columns are checked one by one (MySQL has no ADD COLUMN IF NOT EXISTS), so a half-done upgrade can run again.
+ */
+function migrate_v2(PDO $pdo, string $p): void
+{
+    $has = function (string $col) use ($pdo, $p): bool {
+        $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+        $st->execute(["{$p}clients", $col]);
+        return (int)$st->fetchColumn() > 0;
+    };
+    if (!$has('verified_at')) {
+        $pdo->exec("ALTER TABLE `{$p}clients` ADD COLUMN `verified_at` DATETIME NULL AFTER `status`");
+        $pdo->exec("UPDATE `{$p}clients` SET verified_at = created_at");
+    }
+    if (!$has('blocked_at')) $pdo->exec("ALTER TABLE `{$p}clients` ADD COLUMN `blocked_at` DATETIME NULL AFTER `verified_at`");
+    if (!$has('owner_id')) {
+        $pdo->exec("ALTER TABLE `{$p}clients` ADD COLUMN `owner_id` INT UNSIGNED NULL AFTER `status`, ADD KEY `ix_owner` (`owner_id`),
+            ADD CONSTRAINT `fk_{$p}cl_owner` FOREIGN KEY (`owner_id`) REFERENCES `{$p}users` (`id`) ON DELETE CASCADE");
+    }
+}
+
 function install_schema(PDO $pdo, string $prefix): void
 {
     foreach (schema_statements($prefix) as $sql) $pdo->exec($sql);
+    migrate_v2($pdo, $prefix);
     $pdo->prepare("INSERT INTO `{$prefix}meta` (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")->execute([(string)SCHEMA_VERSION]);
 }

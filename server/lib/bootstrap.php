@@ -9,7 +9,7 @@
 declare(strict_types=1);
 
 const APP_NAME = 'SavAccount';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;  // 2: services created by the users (owner, verified, blocked)
 const PASSWORD_MIN = 10;
 const PASSWORD_MAX = 128;
 const MAX_EMAILS = 10;             // addresses per account
@@ -104,6 +104,8 @@ function db(): PDO
     }
     if ($v < SCHEMA_VERSION) {
         require_once __DIR__ . '/schema.php';
+        // a schema.php older than this file (still uploading) must not mark the database as upgraded
+        if (!function_exists('migrate_v2')) throw new RuntimeException('schema.php is older than bootstrap.php');
         install_schema($pdo, $c['prefix']);
     }
     return $pdo;
@@ -520,6 +522,13 @@ function is_master(array $user): bool
 function has_2fa(array $user): bool
 {
     return !empty($user['totp_enabled_at']) || !empty($user['email_2fa']);
+}
+
+/** Who creates or manages services: two-step verification on, and used in this session. */
+function require_developer(array $session): array
+{
+    if (!has_2fa($session['user']) || strpos((string)$session['amr'], 'mfa') === false) fail('mfa_required', 403);
+    return $session;
 }
 
 function require_master(array $session): array

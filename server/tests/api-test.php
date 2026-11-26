@@ -298,27 +298,27 @@ check('reset does not skip the second step', isset($f->call('auth.login', ['emai
 // ---------- administrators
 $limits();
 $adm = new Browser('192.0.2.90');
-check('not an admin', $carl->call('admin.clients')['http'] === 403);
+check('not an admin', $carl->call('admin.services')['http'] === 403);
 $r = $adm->call('auth.register', ['email' => 'admin@example.test', 'firstName' => 'Root'] + $reg);
-check('an unconfirmed admin address gives nothing', $adm->call('admin.clients')['http'] === 401);
+check('an unconfirmed admin address gives nothing', $adm->call('admin.services')['http'] === 401);
 $r = $adm->call('auth.verify', ['challenge' => $r['challenge'], 'code' => code_to('admin@example.test')]);
 check('admin', $r['user']['admin'] === true);
-check('admin needs the second step', $adm->call('admin.clients')['error'] === 'mfa_required');
+check('admin needs the second step', $adm->call('admin.services')['error'] === 'mfa_required');
 $r = $adm->call('2fa.email.start', []);
 $adm->call('2fa.email.enable', ['challenge' => $r['challenge'], 'code' => code_to('admin@example.test')]);
-check('admin panel', $adm->call('admin.clients')['ok'] === true);
+check('admin panel', $adm->call('admin.services')['ok'] === true);
 $svc = ['name' => 'Demo', 'description' => 'A service', 'homepage' => 'https://demo.example', 'redirectUris' => ['https://demo.example/callback'], 'logoutUris' => ['https://demo.example/bye'],
     'type' => 'confidential', 'required' => ['profile', 'email'], 'optional' => ['birthdate', 'offline_access']];
-foreach (['http://demo.example/cb', 'https://demo.example/*', 'https://demo.example/cb#x', 'javascript:alert(1)', 'com.example.app:/cb'] as $u) check("redirect refused: $u", $adm->call('admin.client.save', ['redirectUris' => [$u]] + $svc)['error'] === 'url_invalid');
-check('logo must be https', $adm->call('admin.client.save', ['logo' => 'javascript:alert(1)'] + $svc)['error'] === 'url_invalid');
-$r = $adm->call('admin.client.save', $svc);
+foreach (['http://demo.example/cb', 'https://demo.example/*', 'https://demo.example/cb#x', 'javascript:alert(1)', 'com.example.app:/cb'] as $u) check("redirect refused: $u", $adm->call('services.save', ['redirectUris' => [$u]] + $svc)['error'] === 'url_invalid');
+check('logo must be https', $adm->call('services.save', ['logo' => 'javascript:alert(1)'] + $svc)['error'] === 'url_invalid');
+$r = $adm->call('services.save', $svc);
 $cid = $r['client']['clientId'];
 $sec = $r['secret'];
 $svcId = $r['client']['id'];
 check('service created', strlen($cid) === 24 && strlen($sec) === 43, $r);
-check('others cannot create services', $carl->call('admin.client.save', $svc)['http'] === 403);
-check('the secret is not shown again', !isset($adm->call('admin.client.save', ['id' => $svcId] + $svc)['secret']));
-$pub = $adm->call('admin.client.save', ['name' => 'Mobile', 'type' => 'public', 'redirectUris' => ['com.example.app:/cb', 'http://127.0.0.1/cb']] + $svc);
+check('others cannot create services', $carl->call('services.save', $svc)['http'] === 403);
+check('the secret is not shown again', !isset($adm->call('services.save', ['id' => $svcId] + $svc)['secret']));
+$pub = $adm->call('services.save', ['name' => 'Mobile', 'type' => 'public', 'redirectUris' => ['com.example.app:/cb', 'http://127.0.0.1/cb']] + $svc);
 check('public service without secret', $pub['secret'] === null, $pub);
 
 // ---------- authorization
@@ -433,23 +433,75 @@ check('max_age asks again', $au($carl, ['max_age' => '600'])['status'] === 'reau
 check('approve refuses a stale sign-in', $carl->call('oauth.approve', ['request' => ['prompt' => 'login'] + $q])['error'] === 'reauth');
 $adm->call('auth.me');
 q('UPDATE ' . t('sessions') . ' SET sudo_until = ?', [now_utc(600)]);
-$adm->call('admin.client.save', ['id' => $svcId, 'require2fa' => true] + $svc);
+$adm->call('services.save', ['id' => $svcId, 'require2fa' => true] + $svc);
 check('service that wants two steps', $au($carl)['status'] === 'mfa_setup');
-$adm->call('admin.client.save', ['id' => $svcId] + $svc);
+$adm->call('services.save', ['id' => $svcId] + $svc);
 $carl->call('apps.revoke', ['id' => $carl->call('apps.list')['apps'][0]['id']]);
 $demo = array_values(array_filter($carl->call('apps.list')['apps'], fn($a) => $a['client']['name'] === 'Demo'));
 if ($demo) $carl->call('apps.revoke', ['id' => $demo[0]['id']]);
 $uo = $tok(['code' => $approve($carl, $q, ['offline_access'])] + $ex, $basic);
-check('service off', $adm->call('admin.client.status', ['id' => $svcId, 'active' => false])['client']['active'] === false);
+check('service off', $adm->call('services.status', ['id' => $svcId, 'active' => false])['client']['active'] === false);
 check('off: no authorization', $au($carl)['error'] === 'client_disabled');
 check('off: no tokens', $ui($uo['access_token'])['http'] === 401 && $rf($uo['refresh_token'], $basic)['http'] === 401);
-$adm->call('admin.client.status', ['id' => $svcId, 'active' => true]);
-$r = $adm->call('admin.client.secret', ['id' => $svcId]);
+$adm->call('services.status', ['id' => $svcId, 'active' => true]);
+$r = $adm->call('services.secret', ['id' => $svcId]);
 check('new secret replaces the old one', $tok($ex, $basic)['http'] === 401 && $tok($ex, 'Basic ' . base64_encode("$cid:{$r['secret']}"))['error'] === 'invalid_grant');
 check('sign-out address must be registered', $carl->call('oauth.logoutCheck', ['request' => ['id_token_hint' => $t1['id_token'], 'post_logout_redirect_uri' => 'https://evil.example/']])['url'] === null);
 check('sign-out address', $carl->call('oauth.logoutCheck', ['request' => ['id_token_hint' => $t1['id_token'], 'post_logout_redirect_uri' => 'https://demo.example/bye', 'state' => 's']])['url'] === 'https://demo.example/bye?state=s');
 $forged = $h64 . '.' . b64u(json_encode(['aud' => $cid, 'iss' => cfg('site')])) . '.' . $s64;
 check('forged hint ignored', $carl->call('oauth.logoutCheck', ['request' => ['id_token_hint' => $forged, 'post_logout_redirect_uri' => 'https://demo.example/bye']])['url'] === null);
+
+// ---------- services made by the users
+$limits();
+$dev = new Browser('192.0.2.120');
+$r = $dev->call('auth.register', ['email' => 'dev@example.test', 'firstName' => 'Dev'] + $reg);
+$dev->call('auth.verify', ['challenge' => $r['challenge'], 'code' => code_to('dev@example.test')]);
+check('my services need two steps', $dev->call('services.mine')['error'] === 'mfa_required');
+check('creating needs two steps', $dev->call('services.save', ['name' => 'Ricette di Dev'] + $svc)['http'] === 403);
+$r = $dev->call('2fa.email.start', []);
+$dev->call('2fa.email.enable', ['challenge' => $r['challenge'], 'code' => code_to('dev@example.test')]);
+check('my services, empty', ($dev->call('services.mine')['clients'] ?? null) === [] && $dev->call('services.mine')['max'] === 5);
+check('not the admin list', $dev->call('admin.services')['http'] === 403);
+foreach (['Google Login', 'PayPa1', 'SavAccount', 'Poste Italiane', 'Accedi qui'] as $n) check("name refused: $n", $dev->call('services.save', ['name' => $n] + $svc)['error'] === 'name_reserved');
+$r = $dev->call('services.save', ['name' => 'Ricette di Dev'] + $svc);
+$mineId = $r['client']['id'] ?? 0;
+$mineCid = $r['client']['clientId'] ?? '';
+check('a user creates a service', strlen($r['secret'] ?? '') === 43 && $r['client']['verified'] === false && $r['client']['owned'] === true, $r);
+check('only their own are listed', array_column($dev->call('services.mine')['clients'], 'id') === [$mineId]);
+check('the admin did not see it in their own list', !in_array($mineId, array_column($adm->call('services.mine')['clients'] ?? [], 'id'), true));
+$q2 = ['client_id' => $mineCid] + $q;
+check('it works at once', $au($dev, $q2)['status'] === 'consent');
+check('the consent page says it is not verified', $au($dev, $q2)['client']['verified'] === false);
+check('the services of the admins are verified', $au($dev)['client']['verified'] === true);
+$dev2 = new Browser('192.0.2.121');
+$r = $dev2->call('auth.register', ['email' => 'dev2@example.test', 'firstName' => 'Other'] + $reg);
+$dev2->call('auth.verify', ['challenge' => $r['challenge'], 'code' => code_to('dev2@example.test')]);
+$r = $dev2->call('2fa.email.start', []);
+$dev2->call('2fa.email.enable', ['challenge' => $r['challenge'], 'code' => code_to('dev2@example.test')]);
+$x = [$dev2->call('services.save', ['id' => $mineId, 'name' => 'Presa'] + $svc), $dev2->call('services.status', ['id' => $mineId, 'active' => false]), $dev2->call('services.secret', ['id' => $mineId]),
+    $dev2->call('services.delete', ['id' => $mineId, 'confirm' => 'Ricette di Dev']), $carl->call('services.save', ['id' => $mineId] + $svc)];
+check('another developer cannot touch it', array_column($x, 'http') === [404, 404, 404, 404, 403] && one('SELECT name, status FROM ' . t('clients') . ' WHERE id = ?', [$mineId]) === ['name' => 'Ricette di Dev', 'status' => 'active'], $x);
+check('nor see it', $dev2->call('services.mine')['clients'] === []);
+$list = $adm->call('admin.services');
+$row = array_values(array_filter($list['clients'], fn($c) => $c['id'] === $mineId))[0] ?? [];
+check('admins see it with its owner, to check first', ($row['owner']['email'] ?? '') === 'dev@example.test' && $list['clients'][0]['id'] === $mineId && $list['stats']['toCheck'] === 1, $list['stats']);
+check('admins verify it', $adm->call('admin.service.review', ['id' => $mineId, 'verified' => true])['client']['verified'] === true);
+check('the owner cannot verify', $dev->call('admin.service.review', ['id' => $mineId, 'verified' => true])['http'] === 403);
+check('a new description keeps the check', $dev->call('services.save', ['id' => $mineId, 'name' => 'Ricette di Dev', 'description' => 'Nuove ricette'] + $svc)['client']['verified'] === true);
+check('a new name has to be checked again', $dev->call('services.save', ['id' => $mineId, 'name' => 'Ricette di Dev 2'] + $svc)['client']['verified'] === false);
+check('the owner can make a new secret', strlen($dev->call('services.secret', ['id' => $mineId])['secret'] ?? '') === 43);
+$adm->call('admin.service.review', ['id' => $mineId, 'blocked' => true]);
+check('blocked: no sign-in', $au($dev, $q2)['error'] === 'client_disabled');
+$dev->call('services.status', ['id' => $mineId, 'active' => true]);
+check('blocked: its owner cannot switch it on', $au($dev, $q2)['error'] === 'client_disabled' && $dev->call('services.mine')['clients'][0]['blocked'] === true);
+$adm->call('admin.service.review', ['id' => $mineId, 'blocked' => false]);
+check('unblocked', $au($dev, $q2)['status'] === 'consent');
+for ($i = 2; $i <= 5; $i++) $dev->call('services.save', ['name' => "Servizio $i"] + $svc);
+check('at most five', $dev->call('services.save', ['name' => 'Servizio 6'] + $svc)['error'] === 'services_max');
+check('deleting needs the name', $dev->call('services.delete', ['id' => $mineId, 'confirm' => 'x'])['error'] === 'confirm_wrong');
+check('the owner deletes it', $dev->call('services.delete', ['id' => $mineId, 'confirm' => 'Ricette di Dev 2'])['ok'] === true && count($dev->call('services.mine')['clients']) === 4);
+$dev->call('account.delete', ['password' => $pw]);
+check('their services go with the account', (int)q('SELECT COUNT(*) FROM ' . t('clients') . ' WHERE owner_id IS NOT NULL')->fetchColumn() === 0);
 
 // ---------- sessions, data, deletion, admin on users
 $c2 = new Browser('192.0.2.99');

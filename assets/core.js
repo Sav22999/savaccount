@@ -41,6 +41,39 @@ export async function api(action, body) {
   return data;
 }
 
+/** Sends the profile picture as it is (not JSON). */
+export async function apiUpload(action, blob) {
+  let res, data;
+  try {
+    res = await fetch('/api/' + action, { method: 'POST', credentials: 'same-origin', cache: 'no-store', redirect: 'error', headers: { 'Content-Type': blob.type, 'X-CSRF-Token': state.csrf }, body: blob });
+    data = await res.json();
+  } catch (e) { throw new ApiError('network', {}, 0); }
+  if (!res.ok || data.ok === false) throw new ApiError(data.error || 'server', data, res.status);
+  if ('user' in data) setMe(data);
+  return data;
+}
+
+/**
+ * A picture chosen by the person, made smaller here (at most 1024 px, as JPEG) before it is sent: the server cuts it to a
+ * square and saves it again. The browser turns it the way the camera held it.
+ */
+export async function shrinkPicture(file) {
+  let img;
+  try { img = await createImageBitmap(file); } catch (e) { throw new ApiError('picture_invalid', {}, 0); }
+  const k = Math.min(1, 1024 / Math.max(img.width, img.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(img.width * k));
+  c.height = Math.max(1, Math.round(img.height * k));
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff';
+  g.fillRect(0, 0, c.width, c.height);
+  g.drawImage(img, 0, 0, c.width, c.height);
+  img.close?.();
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/jpeg', 0.9));
+  if (!blob) throw new ApiError('picture_invalid', {}, 0);
+  return blob;
+}
+
 export function setMe(d) {
   state.user = d.user;
   state.csrf = d.user ? d.csrf : '';
@@ -126,11 +159,41 @@ export function dialog({ label, body, ok = t('continue'), variant = 'primary', c
 
 export const confirmBox = (label, text, ok, variant = 'danger') => dialog({ label, body: html`<p>${text}</p>`, ok, variant });
 
+// ---------- passkeys (WebAuthn): the browser talks to the device, the server only sees signatures
+
+export const passkeysSupported = () => !!(window.PublicKeyCredential && navigator.credentials);
+const fromB64u = (s) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0)).buffer;
+const toB64u = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const withIds = (list = []) => list.map((c) => ({ ...c, id: fromB64u(c.id) }));
+
+async function device(fn) {
+  try { return await fn(); } catch (e) {
+    throw new ApiError(e.name === 'NotAllowedError' || e.name === 'AbortError' ? 'passkey_cancelled' : e.name === 'InvalidStateError' ? 'passkey_exists' : 'passkey_failed', {}, 0);
+  }
+}
+
+/** Creates a passkey on this device (or a phone, a security key) with the options of the server. */
+export async function passkeyCreate(o) {
+  const c = await device(() => navigator.credentials.create({ publicKey: { ...o, challenge: fromB64u(o.challenge), user: { ...o.user, id: fromB64u(o.user.id) }, excludeCredentials: withIds(o.excludeCredentials) } }));
+  return { id: toB64u(c.rawId), clientDataJSON: toB64u(c.response.clientDataJSON), attestationObject: toB64u(c.response.attestationObject), transports: c.response.getTransports?.() || [] };
+}
+
+export async function passkeyGet(req) {
+  const c = await device(() => navigator.credentials.get({ publicKey: { ...req, challenge: fromB64u(req.challenge), allowCredentials: withIds(req.allowCredentials) } }));
+  return { id: toB64u(c.rawId), clientDataJSON: toB64u(c.response.clientDataJSON), authenticatorData: toB64u(c.response.authenticatorData), signature: toB64u(c.response.signature) };
+}
+
+/** The ways of the second step this browser can use. */
+export const mfaMethods = (mfa) => mfa.methods.filter((m) => m !== 'passkey' || passkeysSupported());
+/** The answer of the second step: the code typed, or the signature of a passkey. */
+export const mfaAnswer = async (mfa, method, d) => ({ challenge: mfa.challenge, method, ...(method === 'passkey' ? { credential: await passkeyGet(mfa.passkey) } : { code: d.code }) });
+export const mfaOk = (method) => (method === 'passkey' ? t('passkey_use') : t('confirm'));
+
 /** The second step: methods of the account, with the code by email and the recovery codes. */
 export function mfaBody(mfa, method) {
-  const other = mfa.methods.filter((m) => m !== method);
+  const other = mfaMethods(mfa).filter((m) => m !== method);
   return html`<p>${t('mfa_' + method, { email: mfa.sentTo })}</p>
-    ${method === 'recovery'
+    ${method === 'passkey' ? '' : method === 'recovery'
       ? html`<sav-input name="code" label="${t('recovery_code')}" required autocomplete="off" spellcheck="false" maxlength="20"></sav-input>`
       : html`<sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp>`}
     <div class="links">${method === 'email' ? link(t('resend'), 'data-resend') : ''}
@@ -173,13 +236,13 @@ export async function sudo() {
 }
 
 async function mfaDialog(mfa) {
-  let method = mfa.methods[0];
+  let method = mfaMethods(mfa)[0];
   for (;;) {
     let next = null;
     try {
       return await dialog({
-        label: t('mfa_title'), ok: t('confirm'), body: mfaBody(mfa, method),
-        submit: (d) => api('auth.mfa', { challenge: mfa.challenge, method, code: d.code }),
+        label: t('mfa_title'), ok: mfaOk(method), body: mfaBody(mfa, method),
+        submit: async (d) => api('auth.mfa', await mfaAnswer(mfa, method, d)),
         setup: (d) => wireMfa(d, mfa, (m) => { next = m; d.hide(); }),
       });
     } catch (e) { if (!next) throw e; method = next; }

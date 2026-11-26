@@ -66,6 +66,8 @@ function claims_for(array $client, array $user, array $grant, array $scopes): ar
     if (in_array('profile', $scopes, true)) {
         $c += ['name' => trim($user['first_name'] . ' ' . $user['last_name']), 'given_name' => $user['first_name'], 'family_name' => $user['last_name'], 'locale' => $user['locale']];
         if ($user['nickname'] !== '') $c['nickname'] = $user['nickname'];
+        $picture = picture_url_for($user, $grant);
+        if ($picture) $c['picture'] = $picture; // only when there is one: services show their own avatar otherwise
     }
     if (in_array('email', $scopes, true)) $c += ['email' => grant_email($grant)['email'], 'email_verified' => true];
     if (in_array('birthdate', $scopes, true) && $user['birthdate']) $c['birthdate'] = $user['birthdate'];

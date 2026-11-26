@@ -18,7 +18,7 @@ header('Referrer-Policy: no-referrer');
 header('X-Robots-Tag: noindex');
 header("Content-Security-Policy: default-src 'none'; frame-ancestors 'none'");
 
-foreach (['bootstrap', 'mail', 'totp', 'accounts', 'oidc'] as $lib) require __DIR__ . "/server/lib/$lib.php";
+foreach (['bootstrap', 'mail', 'totp', 'webauthn', 'picture', 'accounts', 'oidc'] as $lib) require __DIR__ . "/server/lib/$lib.php";
 
 set_exception_handler(function (Throwable $e) {
     // the message may contain data of the request: only its kind and place are logged
@@ -29,9 +29,9 @@ set_exception_handler(function (Throwable $e) {
 const OIDC = ['oauth/token' => 'oidc.token', 'oauth/userinfo' => 'oidc.userinfo', 'oauth/revoke' => 'oidc.revoke', 'oauth/jwks' => 'oidc.jwks',
     '.well-known/openid-configuration' => 'oidc.config', '.well-known/oauth-authorization-server' => 'oidc.config'];
 // what can be read with GET; everything else is a POST
-const READABLE = ['auth.me', 'emails.list', 'sessions.list', 'events.list', 'apps.list', 'services.mine', 'admin.services', 'health', 'health.mail', 'oidc.config', 'oidc.jwks', 'oidc.userinfo', 'cron.cleanup'];
+const READABLE = ['auth.me', 'emails.list', 'sessions.list', 'events.list', 'apps.list', '2fa.passkeys', 'picture.get', 'services.mine', 'admin.services', 'health', 'health.mail', 'oidc.config', 'oidc.jwks', 'oidc.userinfo', 'cron.cleanup'];
 const FILES = ['auth' => 'auth', 'profile' => 'account', 'emails' => 'account', 'password' => 'account', '2fa' => 'account', 'sessions' => 'account', 'events' => 'account',
-    'apps' => 'account', 'account' => 'account', 'oauth' => 'oidc', 'oidc' => 'oidc', 'admin' => 'admin', 'services' => 'services', 'health' => 'system', 'cron' => 'system'];
+    'apps' => 'account', 'account' => 'account', 'picture' => 'account', 'oauth' => 'oidc', 'oidc' => 'oidc', 'admin' => 'admin', 'services' => 'services', 'health' => 'system', 'cron' => 'system'];
 
 if (!credentials() || !cfg('enabled')) fail('unavailable', 503);
 if (!is_https() && !is_local_site()) fail('https_required', 403);
@@ -40,8 +40,9 @@ $path = trim((string)parse_url((string)$_SERVER['REQUEST_URI'], PHP_URL_PATH), '
 $method = (string)$_SERVER['REQUEST_METHOD'];
 $oidc = isset(OIDC[$path]);
 if ($oidc) $r = OIDC[$path];
+elseif (preg_match('~^picture/([A-Za-z0-9_-]{43})$~', $path, $m)) [$r, $picture_key] = ['picture.get', $m[1]];
 elseif ($path === 'cron/cleanup') $r = 'cron.cleanup';
-elseif (preg_match('~^api/([a-z0-9]+(?:\.[a-zA-Z0-9]+){0,2})$~', $path, $m) && !preg_match('~^(oidc|cron)\.~', $m[1])) $r = $m[1];
+elseif (preg_match('~^api/([a-z0-9]+(?:\.[a-zA-Z0-9]+){0,2})$~', $path, $m) && !preg_match('~^(oidc|cron|picture)\.~', $m[1])) $r = $m[1];
 else fail('not_found', 404);
 
 if ($oidc) {
@@ -53,11 +54,12 @@ if ($oidc) {
         http_response_code(204);
         exit;
     }
-} elseif ($r !== 'cron.cleanup') {
+} elseif ($r !== 'cron.cleanup' && $r !== 'picture.get') { // the pictures are public, like the cron they never see the cookie
     if (strtolower((string)($_SERVER['HTTP_SEC_FETCH_SITE'] ?? 'same-origin')) !== 'same-origin') fail('forbidden', 403);
     if ($method === 'POST') {
         if (rtrim((string)($_SERVER['HTTP_ORIGIN'] ?? ''), '/') !== cfg('site')) fail('forbidden', 403);
-        if (stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== 0) fail('bad_request', 415);
+        // the picture is sent as it is (the route checks its type); everything else is JSON
+        if ($r !== 'profile.picture' && stripos((string)($_SERVER['CONTENT_TYPE'] ?? ''), 'application/json') !== 0) fail('bad_request', 415);
     }
     read_session_cookie(); // only here: the OAuth endpoints and the cron never see it
 }

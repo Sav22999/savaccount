@@ -7,11 +7,13 @@
  * sessions        browser sessions on savaccount.eu (SHA-256 of the token)
  * challenges      pending steps: confirm an address, second step of a sign-in, new password (codes and links are hashed)
  * recovery_codes  single-use codes for when the second step is not available
+ * pictures        profile pictures (a JPEG made again by the server); self_key is the address for the account's own pages
+ * passkeys        passkeys of an account, a way of the second step (only the public key: biometrics never leave the device)
  * attempts        rate limits (keyed hash of the IP address or email)
  * events          security log of an account (90 days)
  * clients         the services that can use SavAccount: made by a user (owner_id) or by an administrator (owner_id NULL);
  *                 verified_at = checked by an administrator, blocked_at = stopped by an administrator
- * grants          what a user shares with a service
+ * grants          what a user shares with a service; picture_key is the address of the picture for that service
  * codes, tokens   OAuth authorization codes, access and refresh tokens (hashed)
  * signing_keys    RSA keys that sign the ID tokens (private part encrypted)
  */
@@ -82,7 +84,7 @@ function schema_statements(string $p): array
         "CREATE TABLE IF NOT EXISTS `{$p}challenges` (
             `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             `token_hash` CHAR(64) $bin NOT NULL,
-            `kind` ENUM('register','login','email','reset','email2fa') NOT NULL,
+            `kind` ENUM('register','login','email','reset','email2fa','passkey') NOT NULL,
             `user_id` INT UNSIGNED NULL,
             `email_id` INT UNSIGNED NULL,
             `code_hash` CHAR(64) $bin NULL,
@@ -104,6 +106,32 @@ function schema_statements(string $p): array
             `code_hash` CHAR(64) $bin NOT NULL,
             UNIQUE KEY `uq_code` (`user_id`, `code_hash`),
             " . $fk('rc_user', 'user_id', 'users') . "
+        ) $e",
+        "CREATE TABLE IF NOT EXISTS `{$p}pictures` (
+            `user_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+            `image` MEDIUMBLOB NOT NULL,
+            `version` CHAR(12) $bin NOT NULL,
+            `self_key` CHAR(43) $bin NOT NULL,
+            `updated_at` DATETIME NOT NULL,
+            UNIQUE KEY `uq_self` (`self_key`),
+            " . $fk('pi_user', 'user_id', 'users') . "
+        ) $e",
+        "CREATE TABLE IF NOT EXISTS `{$p}passkeys` (
+            `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+            `user_id` INT UNSIGNED NOT NULL,
+            `credential_id` VARCHAR(400) $bin NOT NULL,
+            `public_key` TEXT NOT NULL,
+            `alg` SMALLINT NOT NULL,
+            `sign_count` INT UNSIGNED NOT NULL DEFAULT 0,
+            `name` VARCHAR(60) NOT NULL,
+            `aaguid` CHAR(32) $bin NOT NULL,
+            `synced` TINYINT(1) NOT NULL DEFAULT 0,
+            `transports` VARCHAR(100) NOT NULL DEFAULT '',
+            `created_at` DATETIME NOT NULL,
+            `last_used_at` DATETIME NULL,
+            UNIQUE KEY `uq_credential` (`credential_id`),
+            KEY `ix_user` (`user_id`),
+            " . $fk('pk_user', 'user_id', 'users') . "
         ) $e",
         "CREATE TABLE IF NOT EXISTS `{$p}attempts` (
             `id` BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
@@ -161,7 +189,9 @@ function schema_statements(string $p): array
             `created_at` DATETIME NOT NULL,
             `updated_at` DATETIME NOT NULL,
             `last_used_at` DATETIME NULL,
+            `picture_key` CHAR(43) $bin NULL,
             UNIQUE KEY `uq_grant` (`user_id`, `client_id`),
+            UNIQUE KEY `uq_picture` (`picture_key`),
             " . $fk('gr_user', 'user_id', 'users') . ",
             " . $fk('gr_client', 'client_id', 'clients') . ",
             " . $fk('gr_email', 'email_id', 'emails', 'SET NULL') . "
@@ -237,9 +267,25 @@ function migrate_v2(PDO $pdo, string $p): void
     }
 }
 
+/** Version 3: passkeys (their table is created above); their registration is a challenge of a new kind. */
+function migrate_v3(PDO $pdo, string $p): void
+{
+    $pdo->exec("ALTER TABLE `{$p}challenges` MODIFY `kind` ENUM('register','login','email','reset','email2fa','passkey') NOT NULL");
+}
+
+/** Version 4: profile pictures (their table is created above) and the address of the picture for each service. */
+function migrate_v4(PDO $pdo, string $p): void
+{
+    $st = $pdo->prepare('SELECT COUNT(*) FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ?');
+    $st->execute(["{$p}grants", 'picture_key']);
+    if (!(int)$st->fetchColumn()) $pdo->exec("ALTER TABLE `{$p}grants` ADD COLUMN `picture_key` CHAR(43) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER `last_used_at`, ADD UNIQUE KEY `uq_picture` (`picture_key`)");
+}
+
 function install_schema(PDO $pdo, string $prefix): void
 {
     foreach (schema_statements($prefix) as $sql) $pdo->exec($sql);
     migrate_v2($pdo, $prefix);
+    migrate_v3($pdo, $prefix);
+    migrate_v4($pdo, $prefix);
     $pdo->prepare("INSERT INTO `{$prefix}meta` (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")->execute([(string)SCHEMA_VERSION]);
 }

@@ -99,7 +99,7 @@ return [
             'revocation_endpoint_auth_methods_supported' => ['client_secret_basic', 'client_secret_post', 'none'],
             'code_challenge_methods_supported' => ['S256'],
             'prompt_values_supported' => ['none', 'login', 'consent'],
-            'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'auth_time', 'nonce', 'amr', 'at_hash', 'name', 'given_name', 'family_name', 'nickname', 'locale', 'email', 'email_verified', 'birthdate'],
+            'claims_supported' => ['sub', 'iss', 'aud', 'exp', 'iat', 'auth_time', 'nonce', 'amr', 'at_hash', 'name', 'given_name', 'family_name', 'nickname', 'picture', 'locale', 'email', 'email_verified', 'birthdate'],
             'ui_locales_supported' => ['it', 'en'],
             'authorization_response_iss_parameter_supported' => true,
             'request_parameter_supported' => false,

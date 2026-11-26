@@ -8,6 +8,7 @@
 declare(strict_types=1);
 
 const MAX_OWN_SERVICES = 5;
+const MAX_URIS = 20;        // return and sign-out addresses of a service, each
 /**
  * Names that would pass for someone else's sign-in, compared without accents, spaces and look-alike digits ("G00gle Login").
  * Long names count anywhere in the name; short ones only as a whole word, so that "Science" or "Metallica" are fine.
@@ -68,7 +69,7 @@ $uris = function (string $key, bool $public, bool $needed): array {
         $out[] = $u;
     }
     $out = array_values(array_unique($out));
-    if (count($out) > 10 || ($needed && !$out)) fail('uris_count', 422, ['field' => $key]);
+    if (count($out) > MAX_URIS || ($needed && !$out)) fail('uris_count', 422, ['field' => $key, 'max' => MAX_URIS]);
     return $out;
 };
 
@@ -100,7 +101,7 @@ return [
         $count = fn(string $sql) => (int)q($sql)->fetchColumn();
         ok(['clients' => array_map(fn($c) => $show($c, true), all('SELECT * FROM ' . t('clients') . ' ORDER BY (verified_at IS NULL AND blocked_at IS NULL) DESC, name')), 'stats' => [
             'users' => $count('SELECT COUNT(*) FROM ' . t('users') . " WHERE status = 'active'"),
-            'twoStep' => $count('SELECT COUNT(*) FROM ' . t('users') . " WHERE status = 'active' AND (totp_enabled_at IS NOT NULL OR email_2fa = 1)"),
+            'twoStep' => $count('SELECT COUNT(*) FROM ' . t('users') . " u WHERE u.status = 'active' AND " . two_step_sql()),
             'sessions' => $count('SELECT COUNT(*) FROM ' . t('sessions') . ' WHERE expires_at > UTC_TIMESTAMP()'),
             'toCheck' => $count('SELECT COUNT(*) FROM ' . t('clients') . ' WHERE verified_at IS NULL AND blocked_at IS NULL'),
         ]]);

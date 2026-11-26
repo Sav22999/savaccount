@@ -1,6 +1,6 @@
 // SavAccount — signing in, creating an account, new password, links of the emails.
 import { t } from './i18n.js';
-import { html, render, $, api, state, toast, onSubmit, mfaBody, wireMfa, resend, link } from './core.js';
+import { html, render, $, api, state, toast, onSubmit, mfaBody, wireMfa, mfaMethods, mfaAnswer, mfaOk, resend, link } from './core.js';
 
 /** Where the page continues after signing in: an authorization request that was waiting, or the account. */
 export function remembered() {
@@ -29,17 +29,17 @@ export function loginView(el, { done, client, hint = '' }) {
     $('[data-keep]', el)?.addEventListener('click', keep);
     onSubmit($('form', el), async (d) => {
       const r = await api('auth.login', d);
-      if (r.mfa) return second(r.mfa, r.mfa.methods[0]);
+      if (r.mfa) return second(r.mfa, mfaMethods(r.mfa)[0]);
       if (r.verify) return verifyView(el, { challenge: r.verify.challenge, email: d.email, remember: d.remember, done });
       return done();
     });
   };
   const second = (mfa, method) => {
-    render(el, frame(t('mfa_title'), '', html`<form class="stack">${mfaBody(mfa, method)}<sav-button type="submit" block size="lg">${t('confirm')}</sav-button>${link(t('back'), 'data-back')}</form>`));
+    render(el, frame(t('mfa_title'), '', html`<form class="stack">${mfaBody(mfa, method)}<sav-button type="submit" block size="lg">${mfaOk(method)}</sav-button>${link(t('back'), 'data-back')}</form>`));
     wireMfa(el, mfa, (m) => second(mfa, m));
     $('[data-back]', el).addEventListener('click', start);
     setTimeout(() => $('sav-otp, sav-input', el)?.focus(), 100);
-    onSubmit($('form', el), async (d) => { await api('auth.mfa', { challenge: mfa.challenge, method, code: d.code }); await done(); });
+    onSubmit($('form', el), async (d) => { await api('auth.mfa', await mfaAnswer(mfa, method, d)); await done(); });
   };
   start();
 }

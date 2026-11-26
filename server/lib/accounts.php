@@ -87,10 +87,10 @@ function mark_verified(int $emailId): void
     });
 }
 
-function notify(array $user, string $what): void
+function notify(array $user, string $what, string $detail = ''): void
 {
     $e = primary_email($user['id']);
-    log_event($user['id'], $what);
+    log_event($user['id'], $what, $detail);
     send_mail('security', $e['email'], $user['locale'], ['name' => $user['first_name'], 'what' => security_words($what, $user['locale'])], cfg('site') . '/security');
 }
 
@@ -188,6 +188,8 @@ function me(?array $s = null): array
             'passwordChangedAt' => iso($u['password_changed_at']),
             'totp' => !empty($u['totp_enabled_at']),
             'email2fa' => !empty($u['email_2fa']),
+            'picture' => picture_self_url((int)$u['id']),
+            'passkeys' => (int)q('SELECT COUNT(*) FROM ' . t('passkeys') . ' WHERE user_id = ?', [$u['id']])->fetchColumn(),
             'recoveryCodes' => (int)q('SELECT COUNT(*) FROM ' . t('recovery_codes') . ' WHERE user_id = ?', [$u['id']])->fetchColumn(),
             'admin' => is_master($u),
             'mfa' => strpos((string)$s['amr'], 'mfa') !== false,
@@ -212,19 +214,25 @@ function finish_login(array $u, array $amr, bool $remember): void
     ok(me($row));
 }
 
-/** The second step: which ways the user has, and a code by email at once when that is the only one. */
+/**
+ * The second step: which ways the user has (a passkey first: the quickest), and a code by email at once when that is the
+ * only one. With passkeys, the browser also gets what it needs to ask them.
+ */
 function start_mfa(array $u, array $data): array
 {
     $methods = [];
+    $passkey = has_passkey((int)$u['id']) ? new_token() : null;
+    if ($passkey) $methods[] = 'passkey';
     if (!empty($u['totp_enabled_at'])) $methods[] = 'totp';
     if (!empty($u['email_2fa'])) $methods[] = 'email';
-    $c = new_challenge('login', $u['id'], null, $data);
+    $c = new_challenge('login', $u['id'], null, $data + ($passkey ? ['passkey' => $passkey] : []));
     if ($methods === ['email']) {
         rate_limit('mail', 'user:' . $u['id'], 8, 60);
         send_challenge($c['row']);
     }
     $methods[] = 'recovery';
-    return ['challenge' => $c['token'], 'methods' => $methods, 'sentTo' => mask_email(primary_email($u['id'])['email'])];
+    return ['challenge' => $c['token'], 'methods' => $methods, 'sentTo' => mask_email(primary_email($u['id'])['email'])]
+        + ($passkey ? ['passkey' => passkey_request($u, $passkey)] : []);
 }
 
 function activate(array $u, int $emailId): void

@@ -45,6 +45,64 @@ return [
         ok(me(['user' => user_row((int)$s['user_id'])] + $s));
     },
 
+    // ---------- picture
+
+    /** The picture itself, as the body of the request (not JSON): image/jpeg, image/png or image/webp, up to 5 MB. */
+    'profile.picture' => function () {
+        $s = writer();
+        if (!picture_ready()) fail('picture_unavailable', 503);
+        rate_limit('picture', 'user:' . $s['user_id'], 30, 60);
+        $type = strtolower(trim(explode(';', (string)($_SERVER['CONTENT_TYPE'] ?? ''))[0]));
+        $bytes = (string)file_get_contents('php://input', false, null, 0, PICTURE_MAX_BYTES + 1);
+        if (strlen($bytes) > PICTURE_MAX_BYTES) fail('picture_too_large', 413);
+        $jpeg = picture_process($bytes, $type);
+        if ($jpeg === null) fail('picture_invalid', 422);
+        $old = picture_row((int)$s['user_id']);
+        q('INSERT INTO ' . t('pictures') . ' (user_id, image, version, self_key, updated_at) VALUES (?,?,?,?,?)
+            ON DUPLICATE KEY UPDATE image = VALUES(image), version = VALUES(version), updated_at = VALUES(updated_at)',
+            [$s['user_id'], $jpeg, substr(hash('sha256', $jpeg), 0, 12), $old['self_key'] ?? new_token(), now_utc()]);
+        log_event((int)$s['user_id'], 'picture');
+        ok(me(['user' => user_row((int)$s['user_id'])] + $s));
+    },
+
+    /** Removes the picture; the addresses the services had stop working (a new picture gets new ones). */
+    'profile.picture.delete' => function () {
+        $s = writer();
+        q('DELETE FROM ' . t('pictures') . ' WHERE user_id = ?', [$s['user_id']]);
+        q('UPDATE ' . t('grants') . ' SET picture_key = NULL WHERE user_id = ?', [$s['user_id']]);
+        log_event((int)$s['user_id'], 'picture_removed');
+        ok(me(['user' => user_row((int)$s['user_id'])] + $s));
+    },
+
+    /** /picture/<key>: public, for the pages of the account and for the services the person shares the profile with. */
+    'picture.get' => function () {
+        $key = (string)($GLOBALS['picture_key'] ?? '');
+        $g = one('SELECT g.user_id, g.scopes, c.status, c.blocked_at FROM ' . t('grants') . ' g JOIN ' . t('clients') . ' c ON c.id = g.client_id WHERE g.picture_key = ?', [$key]);
+        $userId = $g && client_on($g) && in_array('profile', explode(' ', $g['scopes']), true) ? (int)$g['user_id'] : null;
+        $active = ' p JOIN ' . t('users') . " u ON u.id = p.user_id AND u.status = 'active' WHERE ";
+        $p = $userId ? one('SELECT p.image, p.version FROM ' . t('pictures') . $active . 'p.user_id = ?', [$userId])
+            : ($g ? null : one('SELECT p.image, p.version FROM ' . t('pictures') . $active . 'p.self_key = ?', [$key]));
+        header('Access-Control-Allow-Origin: *');
+        header('Cross-Origin-Resource-Policy: cross-origin'); // other sites show it in their pages
+        header("Content-Security-Policy: default-src 'none'; sandbox");
+        if (!$p) {
+            header('Cache-Control: no-store');
+            http_response_code(404);
+            exit;
+        }
+        $etag = '"' . $p['version'] . '"';
+        header('Cache-Control: public, max-age=3600');
+        header('ETag: ' . $etag);
+        if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+            http_response_code(304);
+            exit;
+        }
+        header('Content-Type: image/jpeg');
+        header('Content-Length: ' . strlen($p['image']));
+        echo $p['image'];
+        exit;
+    },
+
     // ---------- addresses
 
     'emails.list' => function () {
@@ -191,6 +249,82 @@ return [
         ok();
     },
 
+    // ---------- passkeys
+
+    '2fa.passkeys' => function () {
+        $s = require_session();
+        ok(['passkeys' => array_map(fn($k) => ['id' => (int)$k['id'], 'name' => $k['name'], 'synced' => (bool)$k['synced'], 'createdAt' => iso($k['created_at']), 'lastUsedAt' => iso($k['last_used_at'])],
+            user_passkeys((int)$s['user_id'])), 'max' => MAX_PASSKEYS]);
+    },
+
+    /** What the browser needs to create a passkey. The user handle is the random uid: nothing personal goes into the device. */
+    '2fa.passkey.start' => function () {
+        $s = sudo_writer();
+        $u = $s['user'];
+        $keys = user_passkeys($u['id']);
+        if (count($keys) >= MAX_PASSKEYS) fail('passkeys_max', 409);
+        rate_limit('passkey', 'user:' . $u['id'], 20, 60);
+        $challenge = new_token();
+        $c = new_challenge('passkey', $u['id'], null, ['passkey' => $challenge]);
+        ok(['challenge' => $c['token'], 'options' => [
+            'rp' => ['id' => webauthn_rp_id(), 'name' => APP_NAME],
+            'user' => ['id' => b64u(hex2bin($u['uid'])), 'name' => primary_email($u['id'])['email'], 'displayName' => $u['first_name'] . ' ' . $u['last_name']],
+            'challenge' => $challenge,
+            'pubKeyCredParams' => [['type' => 'public-key', 'alg' => -7], ['type' => 'public-key', 'alg' => -257]],
+            'timeout' => 120000,
+            'attestation' => 'none',
+            'authenticatorSelection' => ['residentKey' => 'preferred', 'userVerification' => 'preferred'],
+            'excludeCredentials' => array_map(fn($k) => ['type' => 'public-key', 'id' => $k['credential_id']], $keys),
+        ]]);
+    },
+
+    '2fa.passkey.add' => function () {
+        $s = sudo_writer();
+        $u = $s['user'];
+        $c = challenge(body()['challenge'] ?? '', ['passkey']);
+        if ((int)$c['user_id'] !== (int)$u['id']) fail('challenge_expired', 410);
+        count_attempt($c);
+        $name = s('name', 60);
+        if ($name === '') fail('name_required', 422);
+        try {
+            $k = webauthn_register((array)(body()['credential'] ?? []), (string)($c['data']['passkey'] ?? ''));
+        } catch (UnexpectedValueException $e) {
+            fail('passkey_wrong', 422);
+        }
+        consume($c);
+        transaction(function () use ($u, $k, $name) {
+            // the limit, counted again inside the transaction: two requests at the same time cannot go past it
+            if ((int)q('SELECT COUNT(*) FROM ' . t('passkeys') . ' WHERE user_id = ? FOR UPDATE', [$u['id']])->fetchColumn() >= MAX_PASSKEYS) fail('passkeys_max', 409);
+            if (one('SELECT id FROM ' . t('passkeys') . ' WHERE credential_id = ?', [$k['id']])) fail('passkey_exists', 409);
+            q('INSERT INTO ' . t('passkeys') . ' (user_id, credential_id, public_key, alg, sign_count, name, aaguid, synced, transports, created_at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+                [$u['id'], $k['id'], $k['pem'], $k['alg'], $k['count'], $name, $k['aaguid'], $k['synced'] ? 1 : 0, $k['transports'], now_utc()]);
+        });
+        mark_session_mfa($s);
+        $codes = first_factor_codes($u);
+        notify($u, 'passkey_on', $name);
+        ok(['recoveryCodes' => $codes]);
+    },
+
+    '2fa.passkey.rename' => function () {
+        $s = writer();
+        $name = s('name', 60);
+        if ($name === '') fail('name_required', 422);
+        $k = one('SELECT id FROM ' . t('passkeys') . ' WHERE id = ? AND user_id = ?', [(int)(body()['id'] ?? 0), $s['user_id']]);
+        if (!$k) fail('not_found', 404);
+        q('UPDATE ' . t('passkeys') . ' SET name = ? WHERE id = ?', [$name, $k['id']]);
+        ok();
+    },
+
+    '2fa.passkey.delete' => function () {
+        $s = sudo_writer();
+        $k = one('SELECT * FROM ' . t('passkeys') . ' WHERE id = ? AND user_id = ?', [(int)(body()['id'] ?? 0), $s['user_id']]);
+        if (!$k) fail('not_found', 404);
+        q('DELETE FROM ' . t('passkeys') . ' WHERE id = ?', [$k['id']]);
+        after_2fa_off($s['user']);
+        notify($s['user'], 'passkey_off', $k['name']);
+        ok();
+    },
+
     '2fa.recovery' => function () {
         $s = sudo_writer();
         if (!has_2fa($s['user'])) fail('bad_request');
@@ -287,6 +421,8 @@ return [
             'exportedAt' => iso(now_utc()),
             'profile' => ['id' => $u['uid'], 'firstName' => $u['first_name'], 'lastName' => $u['last_name'], 'nickname' => $u['nickname'], 'birthdate' => $u['birthdate'], 'locale' => $u['locale'],
                 'createdAt' => iso($u['created_at']), 'termsAcceptedAt' => iso($u['terms_at']), 'authenticatorApp' => !empty($u['totp_enabled_at']), 'emailTwoStep' => !empty($u['email_2fa'])],
+            'passkeys' => $pick(user_passkeys($u['id']), ['name', 'synced', 'created_at', 'last_used_at']),
+            'picture' => ($p = one('SELECT image FROM ' . t('pictures') . ' WHERE user_id = ?', [$u['id']])) ? 'data:image/jpeg;base64,' . base64_encode($p['image']) : null,
             'emails' => $pick(all('SELECT * FROM ' . t('emails') . ' WHERE user_id = ?', [$u['id']]), ['email', 'verified_at', 'is_primary', 'created_at']),
             'services' => all('SELECT c.name, g.scopes, g.created_at, g.last_used_at FROM ' . t('grants') . ' g JOIN ' . t('clients') . ' c ON c.id = g.client_id WHERE g.user_id = ?', [$u['id']]),
             'sessions' => $pick(all('SELECT * FROM ' . t('sessions') . ' WHERE user_id = ?', [$u['id']]), ['device', 'ip', 'created_at', 'last_seen_at', 'expires_at']),

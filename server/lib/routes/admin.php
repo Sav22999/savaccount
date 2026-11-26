@@ -11,8 +11,8 @@ return [
         $reader();
         $search = '%' . addcslashes(s('search', 60), '%_\\') . '%';
         ok(['users' => array_map(fn($u) => ['id' => (int)$u['id'], 'name' => $u['first_name'] . ' ' . $u['last_name'], 'email' => $u['email'], 'status' => $u['status'],
-            'twoStep' => !empty($u['totp_enabled_at']) || !empty($u['email_2fa']), 'createdAt' => iso($u['created_at']), 'lastLoginAt' => iso($u['last_login_at'])],
-            all('SELECT u.*, (SELECT e.email FROM ' . t('emails') . ' e WHERE e.user_id = u.id ORDER BY e.is_primary DESC, e.id LIMIT 1) AS email FROM ' . t('users') . ' u
+            'twoStep' => (bool)$u['two_step'], 'createdAt' => iso($u['created_at']), 'lastLoginAt' => iso($u['last_login_at'])],
+            all('SELECT u.*, ' . two_step_sql() . ' AS two_step, (SELECT e.email FROM ' . t('emails') . ' e WHERE e.user_id = u.id ORDER BY e.is_primary DESC, e.id LIMIT 1) AS email FROM ' . t('users') . ' u
                 WHERE CONCAT(u.first_name, \' \', u.last_name) LIKE ? OR EXISTS (SELECT 1 FROM ' . t('emails') . ' e WHERE e.user_id = u.id AND e.email LIKE ?) ORDER BY u.id DESC LIMIT 50', [$search, $search]))]);
     },
 

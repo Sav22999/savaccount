@@ -81,6 +81,8 @@ function security_words(string $what, string $locale): string
         'totp_off' => ['La verifica con app di autenticazione è stata disattivata.', 'Verification with an authenticator app was turned off.'],
         'email2fa_on' => ['La verifica in due passaggi via email è stata attivata.', 'Two-step verification by email was turned on.'],
         'email2fa_off' => ['La verifica in due passaggi via email è stata disattivata.', 'Two-step verification by email was turned off.'],
+        'passkey_on' => ['È stata aggiunta una passkey.', 'A passkey was added.'],
+        'passkey_off' => ['È stata rimossa una passkey.', 'A passkey was removed.'],
         'recovery_new' => ['Sono stati generati nuovi codici di recupero; i precedenti non valgono più.', 'New recovery codes were generated; the old ones no longer work.'],
         'recovery_used' => ['È stato usato un codice di recupero per accedere.', 'A recovery code was used to sign in.'],
         'email_added' => ['È stato aggiunto un nuovo indirizzo email.', 'A new email address was added.'],

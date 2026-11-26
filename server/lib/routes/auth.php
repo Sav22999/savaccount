@@ -134,7 +134,16 @@ return [
         rate_limit('mfa', 'user:' . $u['id'], 15, 15);
         $method = s('method', 10);
         $code = s('code', 20);
-        if ($method === 'email' && !empty($u['email_2fa'])) {
+        if ($method === 'passkey' && !empty($c['data']['passkey'])) {
+            count_attempt($c);
+            try {
+                [$key, $count] = webauthn_verify((array)(body()['credential'] ?? []), $c['data']['passkey'], user_passkeys($u['id']));
+            } catch (UnexpectedValueException $e) {
+                fail('passkey_wrong', 422);
+            }
+            q('UPDATE ' . t('passkeys') . ' SET sign_count = ?, last_used_at = ? WHERE id = ?', [$count, now_utc(), $key['id']]);
+            $amr = ['pwd', 'hwk', 'mfa'];
+        } elseif ($method === 'email' && !empty($u['email_2fa'])) {
             check_code($c, $code);
             $amr = ['pwd', 'otp', 'mfa'];
         } elseif ($method === 'totp') {

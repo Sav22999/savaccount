@@ -2,7 +2,8 @@
 * { box-sizing: border-box; }
 html { scroll-padding-top: 84px; }
 #app { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
-a { color: color-mix(in oklab, var(--sav-color-primary) var(--sav-tint, 52%), var(--sav-color-text)); }
+/* not the links of the header menu: sav-header colours them (a rule of the page would win over its own) */
+a:not(sav-header > a:not([slot])) { color: color-mix(in oklab, var(--sav-color-primary) var(--sav-tint, 52%), var(--sav-color-text)); }
 :is(a, main):focus-visible { outline: var(--sav-focus-width) solid var(--sav-color-focus); outline-offset: 3px; }
 main:focus { outline: none; }
 p { margin: 0; }
@@ -89,6 +90,10 @@ sav-otp::part(label) { justify-content: center; text-align: center; }
 .doc { line-height: 1.7; min-width: 0; }
 .doc > section { padding-top: 1.9rem; }
 .doc p { margin-top: .6rem; }
+.picture-row { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.4rem; }
+.version-head { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem .7rem; }
+.version-head time { margin-left: auto; }
+.changelog sav-heading[level="3"] { display: block; margin-top: 1rem; }
 .docs { display: grid; grid-template-columns: 224px minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); }
 .docs .doc { max-width: 54rem; }
 .docs .lead { margin: 1rem 0 1.4rem; }

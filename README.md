@@ -1,7 +1,7 @@
 # SavAccount
 
 One account to sign in to many services, deciding what each one gets: an OpenID Connect provider with its own accounts
-(email and password, always verified), two-step verification, and a panel for the services.
+(email and password, always verified), two-step verification (passkeys, authenticator app or email code, plus recovery codes), and a panel for the services.
 
 **https://www.savaccount.eu**
 

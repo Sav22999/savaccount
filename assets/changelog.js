@@ -1,0 +1,44 @@
+// SavAccount — what changed in each version, newest first. The first one is the version of the portal (in the footer).
+// Each change: [kind, Italian, English]; kind: new, better, fix.
+
+export const CHANGES = [
+  {
+    version: '1.3.0', date: '2026-11-26', changes: [
+      ['new', 'Immagine del profilo (JPG, PNG o WebP fino a 5 MB), condivisa con i servizi insieme al profilo: la mostrano al posto delle iniziali.', 'Profile picture (JPG, PNG or WebP up to 5 MB), shared with services together with the profile: they show it instead of the initials.'],
+      ['new', 'Cliccando sul numero di versione si apre questa pagina delle novità.', 'Clicking the version number opens this page of what’s new.'],
+      ['better', 'Ogni servizio può avere fino a 20 indirizzi di ritorno e 20 di uscita (prima 10).', 'Each service can have up to 20 return and 20 sign-out addresses (10 before).'],
+    ],
+  },
+  {
+    version: '1.2.0', date: '2026-11-26', changes: [
+      ['new', 'Passkey come verifica in due passaggi: impronta, volto o PIN del dispositivo, anche più di una per account.', 'Passkeys for two-step verification: fingerprint, face or device PIN, even several per account.'],
+      ['new', 'Chi ha la verifica in due passaggi attiva può creare e gestire fino a cinque servizi da “I miei servizi”.', 'Anyone with two-step verification on can create and manage up to five services from “My services”.'],
+      ['new', 'I servizi non ancora controllati mostrano l’avviso “Non verificato” nella pagina del consenso; gli amministratori possono verificarli o bloccarli.', 'Services not yet checked show a “Not verified” notice on the consent page; administrators can verify or block them.'],
+      ['new', 'Il numero di versione nel piè di pagina.', 'The version number in the footer.'],
+      ['fix', 'Il link Docs dell’intestazione si legge anche in modalità scura.', 'The Docs link of the header is readable in dark mode too.'],
+      ['fix', '“I miei servizi” si apre correttamente anche dall’indirizzo diretto.', '“My services” opens correctly from its direct address too.'],
+    ],
+  },
+  {
+    version: '1.1.0', date: '2026-11-26', changes: [
+      ['new', 'Pulsante “Continua con SavAccount” da mettere su altri siti, in molte lingue e in tema chiaro, scuro o con i colori del marchio.', 'A “Continue with SavAccount” button for other sites, in many languages and in light, dark or brand colours.'],
+      ['new', 'Pagina Docs per chi vuole aggiungere SavAccount al proprio sito, con esempi per PHP, Node.js e app a pagina singola.', 'A Docs page for adding SavAccount to your site, with examples for PHP, Node.js and single-page apps.'],
+      ['better', 'Tutto il portale usa i componenti SavComponents, uguale su computer, tablet e telefono.', 'The whole portal uses SavComponents, the same on computer, tablet and phone.'],
+      ['better', 'Le parole interne dei componenti seguono la lingua scelta.', 'The words inside the components follow the chosen language.'],
+      ['better', 'Selettore della lingua nell’intestazione.', 'Language picker in the header.'],
+      ['better', 'Codici di recupero scaricabili in un file di testo.', 'Recovery codes can be downloaded as a text file.'],
+      ['fix', 'Il codice QR dell’app di autenticazione è centrato.', 'The QR code of the authenticator app is centred.'],
+    ],
+  },
+  {
+    version: '1.0.0', date: '2026-11-24', changes: [
+      ['new', 'Account con nome, cognome e più indirizzi email, ognuno verificato con un codice o un link.', 'Accounts with first name, last name and several email addresses, each verified with a code or a link.'],
+      ['new', 'Verifica in due passaggi con un’app di autenticazione o un codice via email, più i codici di recupero.', 'Two-step verification with an authenticator app or a code by email, plus recovery codes.'],
+      ['new', 'Accesso ai servizi con OpenID Connect: decidi cosa condividere, e ogni servizio ti conosce con un identificativo diverso.', 'Sign-in to services with OpenID Connect: you decide what to share, and each service knows you by a different identifier.'],
+      ['new', 'Pagine per profilo, indirizzi, sicurezza, servizi collegati e attività, con esportazione ed eliminazione dei dati.', 'Pages for profile, addresses, security, connected services and activity, with data export and deletion.'],
+      ['new', 'Pannello degli amministratori per i servizi e gli utenti.', 'Administrators’ panel for services and users.'],
+    ],
+  },
+];
+
+export const VERSION = CHANGES[0].version;

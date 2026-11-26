@@ -11,6 +11,7 @@ declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/totp.php';
+require __DIR__ . '/../lib/webauthn.php';
 if (!credentials() || !cfg('debug') || substr((string)cfg('name'), -5) !== '_test') exit("Only on a throwaway database (…_test, debug on).\n");
 $url = (string)getenv('SAVACCOUNT_TEST_URL');
 $dump = (string)getenv('SAVACCOUNT_MAIL_DUMP');
@@ -44,7 +45,7 @@ final class Browser
     {
         global $url;
         $h = ['X-Test-IP: ' . $this->ip, 'User-Agent: ' . $this->ua];
-        $post = $body !== null || isset($opt['form']);
+        $post = $body !== null || isset($opt['form']) || isset($opt['raw']);
         $oidc = isset(PATHS[$r]);
         if ($post && !$oidc && ($opt['origin'] ?? $url) !== '') $h[] = 'Origin: ' . ($opt['origin'] ?? $url);
         if (isset($opt['site'])) $h[] = 'Sec-Fetch-Site: ' . $opt['site'];
@@ -60,7 +61,7 @@ final class Browser
             if (count($p) === 2) $this->headers[strtolower($p[0])] = trim($p[1]);
             return strlen($l);
         }]);
-        if ($post) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => isset($opt['form']) ? http_build_query($opt['form']) : json_encode((object)$body)]);
+        if ($post) curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_POSTFIELDS => $opt['raw'] ?? (isset($opt['form']) ? http_build_query($opt['form']) : json_encode((object)$body))]);
         $out = (string)curl_exec($ch);
         if (preg_match('/^savaccount_dev=([^;]*)/', $this->headers['set-cookie'] ?? '', $m)) $this->token = $m[1] === 'deleted' ? '' : $m[1];
         $d = json_decode($out, true) ?: ['raw' => $out];
@@ -92,11 +93,71 @@ function link_to(string $to): string
     return preg_match('/#t=([A-Za-z0-9_-]{43})/', last_mail($to)['text'], $m) ? $m[1] : '';
 }
 
+/** CBOR for the fake authenticator: PHP strings are text, B are bytes, arrays are maps. */
+final class B
+{
+    public string $s;
+    public function __construct(string $s) { $this->s = $s; }
+}
+
+function cbor_enc($v): string
+{
+    $head = fn(int $major, int $n) => $n < 24 ? chr($major << 5 | $n) : ($n < 256 ? chr($major << 5 | 24) . chr($n) : ($n < 65536 ? chr($major << 5 | 25) . pack('n', $n) : chr($major << 5 | 26) . pack('N', $n)));
+    if (is_int($v)) return $v >= 0 ? $head(0, $v) : $head(1, -1 - $v);
+    if ($v instanceof B) return $head(2, strlen($v->s)) . $v->s;
+    if (is_string($v)) return $head(3, strlen($v)) . $v;
+    $out = $head(5, count($v));
+    foreach ($v as $k => $x) $out .= cbor_enc($k) . cbor_enc($x);
+    return $out;
+}
+
+/** A passkey that lives in the test: ES256 or RS256. */
+final class Authenticator
+{
+    public $key;
+    public string $id;
+    public string $type;
+    public int $count = 0;
+
+    public function __construct(string $type = 'ec')
+    {
+        $opt = $type === 'ec' ? ['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1'] : ['private_key_type' => OPENSSL_KEYTYPE_RSA, 'private_key_bits' => 2048];
+        $this->key = @openssl_pkey_new($opt) ?: openssl_pkey_new($opt + ['config' => __DIR__ . '/../lib/openssl.cnf']);
+        $this->id = random_bytes(32);
+        $this->type = $type;
+    }
+
+    private function cose(): string
+    {
+        $d = openssl_pkey_get_details($this->key);
+        return $this->type === 'ec' ? cbor_enc([1 => 2, 3 => -7, -1 => 1, -2 => new B($d['ec']['x']), -3 => new B($d['ec']['y'])])
+            : cbor_enc([1 => 3, 3 => -257, -1 => new B($d['rsa']['n']), -2 => new B($d['rsa']['e'])]);
+    }
+
+    public function create(array $o, array $over = []): array
+    {
+        global $url;
+        $client = json_encode(['type' => 'webauthn.create', 'challenge' => $over['challenge'] ?? $o['challenge'], 'origin' => $over['origin'] ?? $url]);
+        $auth = hash('sha256', $over['rp'] ?? $o['rp']['id'], true) . chr($over['flags'] ?? 0x5D) . pack('N', 0) . str_repeat("\0", 16) . pack('n', strlen($this->id)) . $this->id . $this->cose();
+        return ['id' => b64u($over['id'] ?? $this->id), 'clientDataJSON' => b64u($client), 'attestationObject' => b64u(cbor_enc(['fmt' => 'none', 'attStmt' => [], 'authData' => new B($auth)])), 'transports' => ['internal', 'bogus']];
+    }
+
+    public function get(array $req, array $over = []): array
+    {
+        global $url;
+        $count = $over['count'] ?? ++$this->count;
+        $client = json_encode(['type' => $over['type'] ?? 'webauthn.get', 'challenge' => $over['challenge'] ?? $req['challenge'], 'origin' => $over['origin'] ?? $url]);
+        $auth = hash('sha256', $req['rpId'], true) . chr($over['flags'] ?? 0x05) . pack('N', $count);
+        openssl_sign($auth . hash('sha256', $client, true), $sig, ($over['signer'] ?? $this)->key, OPENSSL_ALGO_SHA256);
+        return ['id' => b64u($this->id), 'clientDataJSON' => b64u($client), 'authenticatorData' => b64u($auth), 'signature' => b64u($sig), 'userHandle' => ''];
+    }
+}
+
 // ---------- empty tables
 @unlink($dump);
 db();
 db()->exec('SET FOREIGN_KEY_CHECKS = 0');
-foreach (['users', 'emails', 'sessions', 'challenges', 'recovery_codes', 'attempts', 'events', 'clients', 'grants', 'codes', 'tokens', 'signing_keys'] as $x) db()->exec('TRUNCATE ' . t($x));
+foreach (['users', 'emails', 'sessions', 'challenges', 'recovery_codes', 'passkeys', 'pictures', 'attempts', 'events', 'clients', 'grants', 'codes', 'tokens', 'signing_keys'] as $x) db()->exec('TRUNCATE ' . t($x));
 db()->exec('SET FOREIGN_KEY_CHECKS = 1');
 $limits = fn() => db()->exec('TRUNCATE ' . t('attempts'));
 $pw = 'Correct-horse-battery-9';
@@ -202,7 +263,7 @@ $r = $b->call('profile.save', ['firstName' => 'Ada', 'lastName' => 'Lovelace', '
 check('profile', $r['user']['lastName'] === 'Lovelace', $r);
 check('bad birth date', $b->call('profile.save', ['firstName' => 'Ada', 'lastName' => 'L', 'birthdate' => '2090-01-01'])['error'] === 'birthdate_invalid');
 q('UPDATE ' . t('sessions') . ' SET sudo_until = NULL');
-foreach (['emails.add', 'password.change', '2fa.totp.start', 'account.delete', 'account.export', '2fa.recovery'] as $a) check("$a needs sudo", $b->call($a, ['email' => 'z@example.test'])['error'] === 'sudo_required');
+foreach (['emails.add', 'password.change', '2fa.totp.start', '2fa.passkey.start', '2fa.passkey.add', '2fa.passkey.delete', 'account.delete', 'account.export', '2fa.recovery'] as $a) check("$a needs sudo", $b->call($a, ['email' => 'z@example.test'])['error'] === 'sudo_required');
 check('sudo wrong password', $b->call('auth.sudo', ['password' => 'x'])['error'] === 'password_wrong');
 check('sudo', $b->call('auth.sudo', ['password' => $pw])['ok'] === true);
 
@@ -274,6 +335,82 @@ check('a sudo challenge of another session', (function () use ($y, $b, $recovery
     return $b->call('auth.mfa', ['challenge' => $r['mfa']['challenge'], 'method' => 'recovery', 'code' => $recovery[1]])['http'] === 403;
 })());
 
+// ---------- passkeys
+$limits();
+$pk = new Authenticator();
+$r = $b->call('2fa.passkey.start', []);
+$o = $r['options'] ?? [];
+check('passkey options', ($o['rp']['id'] ?? '') === 'localhost' && $o['attestation'] === 'none' && $o['excludeCredentials'] === [] && array_column($o['pubKeyCredParams'], 'alg') === [-7, -257], $r);
+check('the user handle is not personal', strpos((string)b64u_decode($o['user']['id']), '@') === false && strlen((string)b64u_decode($o['user']['id'])) === 16);
+$add = function (array $cred, string $name = 'Mac') use (&$r, $b) { return $b->call('2fa.passkey.add', ['challenge' => $r['challenge'], 'name' => $name, 'credential' => $cred]); };
+check('passkey: another site', $add($pk->create($o, ['origin' => 'https://evil.example']))['error'] === 'passkey_wrong');
+check('passkey: another challenge', $add($pk->create($o, ['challenge' => new_token()]))['error'] === 'passkey_wrong');
+check('passkey: another relying party', $add($pk->create($o, ['rp' => 'evil.example']))['error'] === 'passkey_wrong');
+check('passkey: needs a name', $add($pk->create($o), '')['error'] === 'name_required');
+check('passkey: an id that is not the one signed', $add($pk->create($o, ['id' => random_bytes(32)]))['error'] === 'passkey_wrong');
+$r2 = $carl->call('2fa.passkey.add', ['challenge' => $r['challenge'], 'name' => 'x', 'credential' => $pk->create($o)]);
+check('passkey: the challenge of another user', in_array($r2['error'], ['challenge_expired', 'sudo_required'], true), $r2);
+$r = $b->call('2fa.passkey.start', []);
+$o = $r['options'];
+$r2 = $add($pk->create($o));
+check('passkey added (recovery codes already there)', $r2['ok'] === true && $r2['recoveryCodes'] === null, $r2);
+check('passkey: the challenge is single use', $add($pk->create($o))['http'] === 410);
+$row = one('SELECT * FROM ' . t('passkeys') . ' LIMIT 1');
+check('only the public key is kept', strpos($row['public_key'], '-----BEGIN PUBLIC KEY-----') === 0 && $row['synced'] == 1 && $row['transports'] === 'internal', $row);
+$list = $b->call('2fa.passkeys');
+check('passkeys list', count($list['passkeys']) === 1 && $list['passkeys'][0]['name'] === 'Mac' && $list['max'] === 10 && !isset($list['passkeys'][0]['publicKey']), $list);
+check('passkey notice by email', strpos(last_mail('ada@example.test')['text'], 'passkey') !== false);
+$r = $b->call('2fa.passkey.start', []);
+check('existing passkeys are excluded', count($r['options']['excludeCredentials']) === 1 && $r['options']['excludeCredentials'][0]['id'] === b64u($pk->id));
+check('the same passkey twice', $b->call('2fa.passkey.add', ['challenge' => $r['challenge'], 'name' => 'x', 'credential' => $pk->create($r['options'])])['error'] === 'passkey_exists');
+$rsa = new Authenticator('rsa');
+$r = $b->call('2fa.passkey.start', []);
+check('RS256 passkey', $b->call('2fa.passkey.add', ['challenge' => $r['challenge'], 'name' => 'Security key', 'credential' => $rsa->create($r['options'], ['flags' => 0x45])])['ok'] === true);
+
+$z = new Browser('192.0.2.74');
+$login = function () use (&$z, $pw) { return $z->call('auth.login', ['email' => 'ada@example.test', 'password' => $pw])['mfa']; };
+$m = $login();
+check('passkey comes first', $m['methods'] === ['passkey', 'totp', 'email', 'recovery'] && $m['passkey']['rpId'] === 'localhost' && count($m['passkey']['allowCredentials']) === 2, $m);
+$mfa = function (array $m, array $cred) use (&$z) { return $z->call('auth.mfa', ['challenge' => $m['challenge'], 'method' => 'passkey', 'credential' => $cred]); };
+check('passkey: signed by another key', $mfa($m, $pk->get($m['passkey'], ['signer' => $rsa]))['error'] === 'passkey_wrong');
+check('passkey: another challenge', $mfa($m, $pk->get($m['passkey'], ['challenge' => new_token()]))['error'] === 'passkey_wrong');
+check('passkey: from another site', $mfa($m, $pk->get($m['passkey'], ['origin' => 'https://evil.example']))['error'] === 'passkey_wrong');
+check('passkey: a creation answer instead of a sign-in', $mfa($m, $pk->get($m['passkey'], ['type' => 'webauthn.create']))['error'] === 'passkey_wrong');
+check('passkey: nobody pressed it', $mfa($m, $pk->get($m['passkey'], ['flags' => 0x00]))['error'] === 'passkey_wrong');
+check('five wrong answers end the step', $mfa($m, $pk->get($m['passkey']))['http'] === 410);
+$m = $login();
+$r = $mfa($m, $pk->get($m['passkey']));
+check('passkey signs in', ($r['user']['mfa'] ?? false) === true, $r);
+check('the session says how', strpos((string)one('SELECT amr FROM ' . t('sessions') . ' ORDER BY id DESC LIMIT 1')['amr'], 'hwk') !== false);
+check('the counter is kept', (int)one('SELECT sign_count FROM ' . t('passkeys') . ' WHERE credential_id = ?', [b64u($pk->id)])['sign_count'] === $pk->count);
+$z = new Browser('192.0.2.75');
+$m = $login();
+check('a counter that goes back (copied passkey)', $mfa($m, $pk->get($m['passkey'], ['count' => 1]))['error'] === 'passkey_wrong');
+check('RS256 passkey signs in', isset($mfa($m, $rsa->get($m['passkey']))['user']));
+$r = $z->call('auth.sudo', ['password' => $pw]);
+$r2 = isset($r['mfa']['passkey']) ? $z->call('auth.mfa', ['challenge' => $r['mfa']['challenge'], 'method' => 'passkey', 'credential' => $pk->get($r['mfa']['passkey'])]) : $r;
+check('passkey for the password confirmation', ($r2['sudo'] ?? null) === true, $r2);
+
+// a passkey alone is enough as second step
+$dan->call('auth.sudo', ['password' => $pw]);
+$dk = new Authenticator();
+$r = $dan->call('2fa.passkey.start', []);
+$r2 = $dan->call('2fa.passkey.add', ['challenge' => $r['challenge'], 'name' => 'Phone', 'credential' => $dk->create($r['options'])]);
+check('first passkey brings the recovery codes', count($r2['recoveryCodes'] ?? []) === 10, $r2);
+check('the session counts as two-step', $dan->call('auth.me')['user']['mfa'] === true && $dan->call('auth.me')['user']['passkeys'] === 1);
+$w = new Browser('192.0.2.76');
+$m = $w->call('auth.login', ['email' => 'dan@example.test', 'password' => $pw])['mfa'];
+check('only passkey and recovery', $m['methods'] === ['passkey', 'recovery'] && count($m['passkey']['allowCredentials']) === 1);
+check('the passkey of another account', $w->call('auth.mfa', ['challenge' => $m['challenge'], 'method' => 'passkey', 'credential' => $pk->get($m['passkey'])])['error'] === 'passkey_wrong');
+$danKey = (int)$dan->call('2fa.passkeys')['passkeys'][0]['id'];
+check('cannot rename the passkey of others', $b->call('2fa.passkey.rename', ['id' => $danKey, 'name' => 'x'])['http'] === 404);
+check('cannot remove the passkey of others', $b->call('2fa.passkey.delete', ['id' => $danKey])['http'] === 404);
+check('rename', $dan->call('2fa.passkey.rename', ['id' => $danKey, 'name' => 'iPhone di Dan'])['ok'] === true && $dan->call('2fa.passkeys')['passkeys'][0]['name'] === 'iPhone di Dan');
+check('export lists passkeys without keys', ($e = json_encode($dan->call('account.export', [])['data']['passkeys'] ?? null)) && strpos($e, 'iPhone di Dan') !== false && strpos($e, 'PUBLIC KEY') === false, $e);
+check('remove the only passkey', $dan->call('2fa.passkey.delete', ['id' => $danKey])['ok'] === true);
+check('two-step is off again, recovery codes gone', (int)q('SELECT COUNT(*) FROM ' . t('recovery_codes') . ' r JOIN ' . t('emails') . " e ON e.user_id = r.user_id WHERE e.email = 'dan@example.test'")->fetchColumn() === 0
+    && isset((new Browser('192.0.2.77'))->call('auth.login', ['email' => 'dan@example.test', 'password' => $pw])['user']));
+
 // ---------- new password
 $limits();
 $f = new Browser('192.0.2.80');
@@ -311,7 +448,14 @@ $svc = ['name' => 'Demo', 'description' => 'A service', 'homepage' => 'https://d
     'type' => 'confidential', 'required' => ['profile', 'email'], 'optional' => ['birthdate', 'offline_access']];
 foreach (['http://demo.example/cb', 'https://demo.example/*', 'https://demo.example/cb#x', 'javascript:alert(1)', 'com.example.app:/cb'] as $u) check("redirect refused: $u", $adm->call('services.save', ['redirectUris' => [$u]] + $svc)['error'] === 'url_invalid');
 check('logo must be https', $adm->call('services.save', ['logo' => 'javascript:alert(1)'] + $svc)['error'] === 'url_invalid');
+$many = fn(int $n, string $p) => array_map(fn($i) => "https://demo.example/$p$i", range(1, $n));
+check('21 return addresses refused', ($x = $adm->call('services.save', ['redirectUris' => $many(21, 'cb')] + $svc))['error'] === 'uris_count' && $x['max'] === 20, $x);
+check('21 sign-out addresses refused', $adm->call('services.save', ['logoutUris' => $many(21, 'bye')] + $svc)['error'] === 'uris_count');
+check('a return address is needed', $adm->call('services.save', ['redirectUris' => []] + $svc)['error'] === 'uris_count');
+$svc['redirectUris'] = array_merge(['https://demo.example/callback'], $many(19, 'cb'));
+$svc['logoutUris'] = array_merge(['https://demo.example/bye'], $many(19, 'bye'));
 $r = $adm->call('services.save', $svc);
+check('20 return and 20 sign-out addresses', count($r['client']['redirectUris'] ?? []) === 20 && count($r['client']['logoutUris'] ?? []) === 20, $r);
 $cid = $r['client']['clientId'];
 $sec = $r['secret'];
 $svcId = $r['client']['id'];
@@ -370,6 +514,7 @@ $pem = one('SELECT public_pem FROM ' . t('signing_keys'))['public_pem'];
 check('signature', openssl_verify("$h64.$p64", $dec($s64), $pem, OPENSSL_ALGO_SHA256) === 1);
 check('JWK is that key', b64u(openssl_pkey_get_details(openssl_pkey_get_public($pem))['rsa']['n']) === $jwk['n'] && !isset($jwk['d']));
 check('claims', $claims['iss'] === cfg('site') && $claims['aud'] === $cid && $claims['nonce'] === 'n0nce' && $claims['email'] === 'carl@example.test' && $claims['given_name'] === 'Ada' && !isset($claims['birthdate']), $claims);
+check('no picture claim without a picture', !array_key_exists('picture', $claims));
 check('at_hash', $claims['at_hash'] === b64u(substr(hash('sha256', $t1['access_token'], true), 0, 16)));
 $ui = fn(string $a) => (new Browser())->call('oidc.userinfo', null, ['auth' => "Bearer $a"]);
 check('userinfo', $ui($t1['access_token'])['sub'] === $claims['sub']);
@@ -407,6 +552,54 @@ check('public exchange with PKCE only', isset($tp['access_token']), $tp);
 $pc = json_decode($dec(explode('.', $tp['id_token'])[1]), true);
 check('pairwise identifiers differ', $pc['sub'] !== $claims['sub']);
 
+// ---------- profile picture
+$img = function (int $w, int $h, string $fmt = 'png'): string {
+    $i = imagecreatetruecolor($w, $h);
+    imagefill($i, 0, 0, imagecolorallocate($i, 200, 30, 30));
+    ob_start();
+    $fmt === 'png' ? imagepng($i) : ($fmt === 'jpeg' ? imagejpeg($i) : ($fmt === 'gif' ? imagegif($i) : imagewebp($i)));
+    return (string)ob_get_clean();
+};
+$up = fn(Browser $who, string $bytes, string $type, array $opt = []) => $who->call('profile.picture', null, ['raw' => $bytes, 'type' => $type] + $opt);
+$get = function (string $url, array $h = []): array {
+    $x = new Browser('203.0.113.9');
+    return $x->call('x', null, ['path' => substr($url, strlen(cfg('site')) + 1), 'headers' => $h]) + ['headers' => $x->headers];
+};
+check('picture needs CSRF', $up($carl, $img(300, 200), 'image/png', ['nocsrf' => true])['error'] === 'csrf');
+check('picture from another site', $up($carl, $img(300, 200), 'image/png', ['origin' => 'https://evil.example'])['http'] === 403);
+check('not a picture', $up($carl, 'GIF89a<script>alert(1)</script>', 'image/png')['error'] === 'picture_invalid');
+check('type that does not match', $up($carl, $img(300, 200), 'image/jpeg')['error'] === 'picture_invalid');
+check('GIF refused', $up($carl, $img(300, 200, 'gif'), 'image/gif')['error'] === 'picture_invalid');
+check('SVG refused', $up($carl, '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', 'image/svg+xml')['error'] === 'picture_invalid');
+check('too many pixels', $up($carl, $img(2100, 2100), 'image/png')['error'] === 'picture_invalid');
+check('more than 5 MB', $up($carl, str_repeat('x', 5 * 1024 * 1024 + 1), 'image/png')['http'] === 413);
+$jpeg = $img(900, 600, 'jpeg');
+$exif = "Exif\0\0SECRET-GPS-45.4642N-9.1900E";
+$jpeg = substr($jpeg, 0, 2) . "\xFF\xE1" . pack('n', strlen($exif) + 2) . $exif . substr($jpeg, 2);
+$r = $up($carl, $jpeg, 'image/jpeg');
+check('picture saved', is_string($r['user']['picture'] ?? null) && strpos($r['user']['picture'], cfg('site') . '/picture/') === 0, $r);
+$self = $r['user']['picture'];
+$g = $get($self);
+$size = getimagesizefromstring($g['raw']);
+check('a square JPEG of 512 px', $size[0] === 512 && $size[1] === 512 && $size['mime'] === 'image/jpeg' && $g['headers']['content-type'] === 'image/jpeg', [$size, $g['headers']]);
+check('what the file carried is gone', strpos($g['raw'], 'SECRET-GPS') === false && strpos($g['raw'], 'Exif') === false);
+check('other sites can show it', ($g['headers']['cross-origin-resource-policy'] ?? '') === 'cross-origin' && ($g['headers']['x-content-type-options'] ?? '') === 'nosniff' && strpos($g['headers']['content-security-policy'] ?? '', 'sandbox') !== false, $g['headers']);
+check('cached until it changes', $get($self, ['If-None-Match: ' . $g['headers']['etag']])['http'] === 304);
+check('a small picture stays small', getimagesizefromstring($get($up($carl, $img(120, 80, 'webp'), 'image/webp')['user']['picture'])['raw'])[0] === 80);
+$r = $up($carl, $img(700, 700), 'image/png');
+check('a new picture, a new version', $r['user']['picture'] !== $self && strtok($r['user']['picture'], '?') === strtok($self, '?'));
+$self = $r['user']['picture'];
+check('unknown address', $get(cfg('site') . '/picture/' . str_repeat('a', 43))['http'] === 404);
+check('not under /api', $carl->call('picture.get')['http'] === 404);
+$td = $tok(['code' => $approve($carl, $q, [])] + $ex, $basic);
+$picDemo = json_decode($dec(explode('.', $td['id_token'])[1]), true)['picture'] ?? '';
+$tp = $tok(['code' => $approve($carl, $qp, []), 'redirect_uri' => $qp['redirect_uri'], 'client_id' => $qp['client_id']] + $ex, null);
+$picPub = json_decode($dec(explode('.', $tp['id_token'])[1]), true)['picture'] ?? '';
+check('picture claim in the ID token', $picDemo !== '' && $get($picDemo)['raw'] === $get($self)['raw']);
+check('each service has its own address', $picDemo !== $picPub && strtok($picDemo, '?') !== strtok($self, '?') && $get($picPub)['raw'] === $get($self)['raw']);
+check('picture claim in userinfo', ($ui($td['access_token'])['picture'] ?? '') === $picDemo);
+check('the discovery document lists it', in_array('picture', $b->call('oidc.config')['claims_supported'], true));
+
 // ---------- what the user shares
 $apps = $carl->call('apps.list')['apps'];
 check('two connected services', count($apps) === 2);
@@ -419,6 +612,12 @@ check('required data stays', $ui($ua['access_token'])['email'] === 'carl@example
 check('no more refresh once taken back', !isset($rf($ua['refresh_token'], $basic)['refresh_token']));
 check('disconnect', $carl->call('apps.revoke', ['id' => $demo['id']])['ok'] === true);
 check('tokens stop at once', $ui($ua['access_token'])['http'] === 401);
+check('the picture address of a disconnected service stops', $get($picDemo)['http'] === 404 && $get($picPub)['http'] === 200);
+check('picture in the data export', strpos((string)($carl->call('account.export', [])['data']['picture'] ?? ''), 'data:image/jpeg;base64,') === 0);
+check('remove the picture', $carl->call('profile.picture.delete', [])['user']['picture'] === null);
+check('its addresses stop', $get($self)['http'] === 404 && $get($picPub)['http'] === 404);
+$tp = $tok(['code' => $approve($carl, $qp, []), 'redirect_uri' => $qp['redirect_uri'], 'client_id' => $qp['client_id']] + $ex, null);
+check('no picture claim once removed', !array_key_exists('picture', json_decode($dec(explode('.', $tp['id_token'])[1]), true)));
 check('consent is asked again', $au($carl)['status'] === 'consent');
 
 $ur = $tok(['code' => $approve($carl, $q, [])] + $ex, $basic);

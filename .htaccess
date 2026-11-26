@@ -26,9 +26,9 @@ RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests|server)(/|$)
   # PHP does not get the Authorization header by itself on some setups
   RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   # The server
-  RewriteRule ^(api/.+|cron/cleanup|oauth/(token|userinfo|revoke|jwks)|\.well-known/(openid-configuration|oauth-authorization-server))$ api.php [L]
+  RewriteRule ^(api/.+|cron/cleanup|picture/[A-Za-z0-9_-]{43}|oauth/(token|userinfo|revoke|jwks)|\.well-known/(openid-configuration|oauth-authorization-server))$ api.php [L]
   # The pages of the site: one HTML file
-  RewriteRule ^(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|services|admin|admin/users|privacy|terms|docs|developers)/?$ index.html [L]
+  RewriteRule ^(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|services|admin|admin/users|privacy|terms|changelog|docs|developers)/?$ index.html [L]
 </IfModule>
 ErrorDocument 404 /index.html
 

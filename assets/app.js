@@ -6,7 +6,8 @@ import { authorizeView, logoutView } from './oauth.js';
 import { profileView, emailsView, securityView, appsView, activityView } from './account.js';
 import { servicesView, usersView, myServicesView } from './admin.js';
 import { docsView } from './docs.js';
-import { landingView, privacyView, termsView, notFoundView } from './pages.js';
+import { landingView, privacyView, termsView, changelogView, notFoundView } from './pages.js';
+import { VERSION } from './changelog.js';
 
 const app = document.getElementById('app');
 
@@ -20,7 +21,7 @@ const ROUTES = {
   '/apps': [appsView, 'account', 'nav_apps', 'blocks'], '/activity': [activityView, 'account', 'nav_activity', 'activity'],
   '/services': [myServicesView, 'dev', 'nav_my_services', 'plug'],
   '/admin': [servicesView, 'admin', 'nav_admin', 'settings'], '/admin/users': [usersView, 'admin', 'nav_users', 'users'],
-  '/privacy': [privacyView, 'public', 'privacy'], '/terms': [termsView, 'public', 'terms'], '/docs': [docsView, 'wide', 'docs'],
+  '/privacy': [privacyView, 'public', 'privacy'], '/terms': [termsView, 'public', 'terms'], '/changelog': [changelogView, 'public', 'changelog'], '/docs': [docsView, 'wide', 'docs'],
 };
 
 // the secret of an email link leaves the address bar (and the history) as soon as it is read
@@ -44,7 +45,7 @@ const initials = () => `${state.user.firstName} ${state.user.lastName}`;
 
 /** The account in the header: where everything else is, on every size of screen. */
 const accountMenu = () => html`<sav-dropdown slot="actions" id="account" placement="bottom-end" sheet-on-mobile label="${initials()}">
-  <sav-avatar slot="trigger" button size="sm" variant="primary" shape="tilt" label="${initials()}"></sav-avatar>
+  <sav-avatar slot="trigger" button size="sm" variant="primary" shape="tilt" label="${initials()}" image="${state.user.picture || ''}"></sav-avatar>
   ${[['/account', 'user-round', 'nav_profile'], ['/security', 'shield-check', 'nav_security']].map(([p, i, k]) => item(p, i, t(k)))}
   <sav-divider></sav-divider>${item('/services', 'plug', t('nav_my_services'))}
   ${state.user.admin ? html`<sav-divider></sav-divider>${item('/admin', 'settings', t('nav_admin'))}${item('/admin/users', 'users', t('nav_users'))}` : ''}
@@ -62,7 +63,7 @@ const header = (path) => html`<a class="skip" href="#main">${t('skip')}</a><sav-
   ${state.user ? accountMenu() : ['/login', '/register', '/authorize'].includes(path) ? '' : html`<sav-button slot="actions" size="sm" href="/login" label="${t('login')}"><sav-icon slot="prefix" name="log-in"></sav-icon><span class="hide-sm">${t('login')}</span></sav-button>`}</sav-header>`;
 
 const footer = () => html`<footer class="foot"><sav-container size="xl"><sav-divider></sav-divider><div class="foot-row"><nav aria-label="${t('foot_label')}">${[['/privacy', 'privacy'], ['/terms', 'terms'], ['/docs', 'docs']].map(([p, k]) => html`<sav-button appearance="link" variant="neutral" size="sm" href="${p}">${t(k)}</sav-button>`)}</nav>
-  <span class="muted small">${t('by')} <a href="https://www.saveriomorelli.com" rel="noopener">Saverio Morelli</a></span></div></sav-container></footer>`;
+  <span class="muted small"><a href="/changelog">${t('version', { v: VERSION })}</a> · ${t('by')} <a href="https://www.saveriomorelli.com" rel="noopener">Saverio Morelli</a></span></div></sav-container></footer>`;
 
 const SECTIONS = Object.entries(ROUTES).filter(([, r]) => r[1] === 'account');
 const ADMIN = Object.entries(ROUTES).filter(([, r]) => r[1] === 'admin');

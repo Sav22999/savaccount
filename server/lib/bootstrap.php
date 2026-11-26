@@ -9,7 +9,7 @@
 declare(strict_types=1);
 
 const APP_NAME = 'SavAccount';
-const SCHEMA_VERSION = 2;  // 2: services created by the users (owner, verified, blocked)
+const SCHEMA_VERSION = 4;  // 2: services created by the users (owner, verified, blocked); 3: passkeys; 4: profile pictures
 const PASSWORD_MIN = 10;
 const PASSWORD_MAX = 128;
 const MAX_EMAILS = 10;             // addresses per account
@@ -105,7 +105,7 @@ function db(): PDO
     if ($v < SCHEMA_VERSION) {
         require_once __DIR__ . '/schema.php';
         // a schema.php older than this file (still uploading) must not mark the database as upgraded
-        if (!function_exists('migrate_v2')) throw new RuntimeException('schema.php is older than bootstrap.php');
+        if (!function_exists('migrate_v4')) throw new RuntimeException('schema.php is older than bootstrap.php');
         install_schema($pdo, $c['prefix']);
     }
     return $pdo;
@@ -521,7 +521,18 @@ function is_master(array $user): bool
 
 function has_2fa(array $user): bool
 {
-    return !empty($user['totp_enabled_at']) || !empty($user['email_2fa']);
+    return !empty($user['totp_enabled_at']) || !empty($user['email_2fa']) || has_passkey((int)$user['id']);
+}
+
+function has_passkey(int $userId): bool
+{
+    return (bool)q('SELECT 1 FROM ' . t('passkeys') . ' WHERE user_id = ? LIMIT 1', [$userId])->fetchColumn();
+}
+
+/** SQL condition: the user of alias u has two-step verification on. */
+function two_step_sql(): string
+{
+    return '(u.totp_enabled_at IS NOT NULL OR u.email_2fa = 1 OR EXISTS (SELECT 1 FROM ' . t('passkeys') . ' pk WHERE pk.user_id = u.id))';
 }
 
 /** Who creates or manages services: two-step verification on, and used in this session. */

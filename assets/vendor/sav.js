@@ -51,7 +51,7 @@
     '{x} lower-case letters': '{x} lettere minuscole', '{x} number': '{x} numero', '{x} numbers': '{x} numeri', '{x} symbol (like ! ? # @)': '{x} simbolo (come ! ? # @)',
     '{x} symbols (like ! ? # @)': '{x} simboli (come ! ? # @)', 'Too weak,Weak,Fair,Good,Strong': 'Troppo debole,Debole,Discreta,Buona,Forte', 'Strength: {word}': 'Sicurezza: {word}',
     'done': 'fatto', 'Enter a password.': 'Inserisci una password.', 'Choose a stronger password.': 'Scegli una password più sicura.', 'Light': 'Chiaro', 'Dark': 'Scuro',
-    'Auto': 'Automatico', 'Theme': 'Tema', 'Theme: {name}': 'Tema: {name}', 'Up to {n} terms': 'Al massimo {n} termini', 'Values': 'Valori', 'Carousel': 'Carosello',
+    'Auto': 'Automatico', 'Theme': 'Tema', 'Theme: {name}': 'Tema: {name}', 'Up to {n} terms': 'Al massimo {n} termini', 'Values': 'Valori', 'Carousel': 'Carosello', 'Table': 'Tabella',
     'Previous slide': 'Diapositiva precedente', 'Next slide': 'Diapositiva successiva', '{i} of {n}': '{i} di {n}', 'Slides {a} to {b}': 'Diapositive da {a} a {b}',
     'Slide {i}': 'Diapositiva {i}', 'Slides {a} to {b} of {n}': 'Diapositive da {a} a {b} di {n}', 'Slide {i} of {n}': 'Diapositiva {i} di {n}', 'Play': 'Riproduci', 'Pause': 'Pausa',
     'Replay': 'Riproduci di nuovo', 'Play {name}': 'Riproduci {name}', 'video': 'video', 'Back 10 seconds': 'Indietro di 10 secondi', 'Forward 10 seconds': 'Avanti di 10 secondi',
@@ -346,23 +346,28 @@
       position: relative; isolation: isolate; display: flex; align-items: center; gap: .5rem;
       min-height: var(--_h); padding: 0 .8rem; color: var(--sav-color-text);
       border: var(--sav-border-width) solid transparent; border-radius: var(--sav-radius); font-size: var(--_fs);
-      --_fbg: var(--sav-color-input-bg); --_fbd: var(--sav-color-border-strong); --_fsh: var(--sav-control-shadow, none);
+      /* the look of a field comes from tokens each style can set: --sav-field-shadow (at rest), --sav-field-sheen, --sav-field-bg-hover,
+         --sav-field-bg-focus, --sav-field-focus-shadow, --sav-field-focus-border, --sav-field-filled-bg, --sav-field-filled-border */
+      --_frest: var(--sav-field-shadow, var(--sav-control-shadow, inset 0 1px 2px rgb(20 24 40 / .05)));
+      --_fbg: var(--sav-color-input-bg); --_fbd: var(--sav-color-border-strong); --_fsh: var(--_frest);
     }
     .box::before {
       content: ""; position: absolute; inset: calc(var(--sav-border-width) * -1); z-index: -1; pointer-events: none;
-      border-radius: inherit; background: var(--_fbg); background-image: var(--sav-sheen, none); border: var(--sav-border-width) solid var(--_fbd); box-shadow: var(--_fsh);
+      border-radius: inherit; background: var(--_fbg); background-image: var(--sav-field-sheen, var(--sav-sheen, none)); border: var(--sav-border-width) solid; border-color: var(--_fbd); box-shadow: var(--_fsh);
       -webkit-backdrop-filter: var(--sav-backdrop, none); backdrop-filter: var(--sav-backdrop, none);
       transform: rotate(${TILT});
       transition: border-color calc(var(--sav-duration) * var(--sav-motion, 1)), box-shadow calc(var(--sav-duration) * var(--sav-motion, 1)), background calc(var(--sav-duration) * var(--sav-motion, 1)), transform calc(.25s * var(--sav-motion, 1)) var(--sav-easing);
     }
     :host([pill]) .box { border-radius: var(--sav-radius-pill); padding: 0 1rem; }
-    :host([appearance="filled"]) .box { --_fbg: var(--sav-color-surface-2); --_fbd: transparent; }
+    :host([appearance="filled"]) .box { --_fbg: var(--sav-field-filled-bg, var(--sav-color-surface-2)); --_fbd: var(--sav-field-filled-border, transparent); }
     .box:hover { --_fbd: color-mix(in oklab, var(--sav-color-border-strong), var(--sav-color-text) 22%); }
-    .box:focus-within, :host([open]) .box { --_fbd: var(--sav-color-primary); --_fsh: 0 0 0 3px color-mix(in oklab, var(--sav-color-primary) 22%, transparent); }
+    :host(:not([appearance="filled"])) .box:hover { --_fbg: var(--sav-field-bg-hover, var(--sav-color-input-bg)); }
+    .box:focus-within, :host([open]) .box { --_fbg: var(--sav-field-bg-focus, var(--sav-color-input-bg)); --_fbd: var(--sav-field-focus-border, var(--sav-color-primary));
+      --_fsh: var(--sav-field-focus-shadow, 0 0 0 3px color-mix(in oklab, var(--sav-color-primary) 22%, transparent)), var(--_frest); }
     /* tilt: straight while you type or while its popup is open */
     .box:focus-within::before, :host([open]) .box::before { transform: none; }
     :host([data-user-invalid]) .box { --_fbd: var(--sav-color-danger); }
-    :host([data-user-invalid]) .box:focus-within { --_fsh: 0 0 0 3px color-mix(in oklab, var(--sav-color-danger) 22%, transparent); }
+    :host([data-user-invalid]) .box:focus-within { --_fbd: var(--sav-color-danger); --_fsh: 0 0 0 3px color-mix(in oklab, var(--sav-color-danger) 22%, transparent), var(--_frest); }
     :host([disabled]) .box { opacity: .55; cursor: not-allowed; }
     .ctl {
       flex: 1; min-width: 0; margin: 0; padding: 0; border: 0; outline: none; background: none;
@@ -1070,6 +1075,7 @@
   /* ================================================================== sav-avatar */
 
   class SavAvatar extends SavElement {
+    static delegatesFocus = true; // with href or button, focus() and the popover's "focus back" reach the inner link or button; otherwise nothing is focusable
     static styles = [VARIANTS, `
       :host { display: inline-flex; vertical-align: middle; --size: 2.5rem; --_c: var(--sav-color-neutral);
               --_ar: var(--sav-avatar-radius, 50%); --_at: var(--sav-avatar-tilt, 0deg); --_ai: var(--sav-avatar-inset, 0%); --_is: var(--sav-avatar-img-scale, 1); }
@@ -1930,7 +1936,7 @@
   const PICKER = `
     .box { cursor: pointer; padding-right: .55rem; }
     :host([disabled]) .box, :host([readonly]) .box { cursor: default; }
-    .trigger { flex: 1; min-width: 0; display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; min-height: calc(var(--_h) - 2px); margin: 0; padding: .2rem 0;
+    .trigger { flex: 1; min-width: 0; display: flex; align-items: center; gap: .3rem; flex-wrap: wrap; min-height: calc(var(--_h) - 2 * var(--sav-border-width)); margin: 0; padding: .2rem 0;
                border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: inherit; outline: none; }
     .val { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .ph { color: var(--sav-color-text-muted); }
@@ -2829,7 +2835,7 @@
       :host(:focus-visible) .dot { outline: var(--sav-focus-width) solid var(--sav-color-focus); outline-offset: 2px; }
       /* segmented buttons: drawn like the segmented tabs (background on a layer that leans with the style, text upright) */
       :host([data-appearance="buttons"]) .dot { display: none; }
-      :host([data-appearance="buttons"]) .row { position: relative; isolation: isolate; align-items: center; justify-content: center; min-height: var(--_h); padding: 0 calc(var(--_h) * .42);
+      :host([data-appearance="buttons"]) .row { position: relative; isolation: isolate; align-items: center; justify-content: center; min-height: calc(var(--_h) - 6px - 2 * var(--sav-border-width)); /* with the 3px track and its border: as tall as a field or a button */ padding: 0 calc(var(--_h) * .42);
         border-radius: calc(var(--sav-radius) - 2px); font-weight: var(--sav-font-weight-semibold); color: var(--sav-color-text-muted); white-space: nowrap; transition: color calc(var(--sav-duration) * var(--sav-motion, 1)); }
       :host([data-appearance="buttons"]) .row::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--_rb, transparent); background-image: var(--_rsh, none); box-shadow: var(--_rs, none);
         transform: rotate(${TILT}); transition: background calc(var(--sav-duration) * var(--sav-motion, 1)), box-shadow calc(var(--sav-duration) * var(--sav-motion, 1)), transform calc(.22s * var(--sav-motion, 1)) var(--sav-easing); }
@@ -3218,12 +3224,12 @@
   class SavRating extends SavFormControl {
     static delegatesFocus = false;
     static styles = [FIELD, `
-      :host { display: inline-block; --size: 1.5rem; --color: oklch(from var(--sav-color-warning) calc(l * var(--sav-indicator-l, 1)) c h); --empty: var(--sav-color-border-strong); }
+      :host { display: inline-block; --size: 1.5rem; --color: oklch(from var(--sav-color-warning) calc(l * var(--sav-indicator-l, 1)) c h); --empty: var(--sav-rating-empty, var(--sav-color-border-strong)); }
       .stars { display: inline-flex; gap: .15rem; outline: none; border-radius: var(--sav-radius-sm); }
       .stars:focus-visible { outline: var(--sav-focus-width) solid var(--sav-color-focus); outline-offset: 3px; }
       .s { position: relative; width: var(--size); height: var(--size); cursor: pointer; color: var(--empty); transition: transform calc(var(--sav-duration) * var(--sav-motion, 1)) var(--sav-easing); }
       .s svg { width: 100%; height: 100%; }
-      .s svg * { fill: currentColor; stroke-width: 1.2; }
+      .s svg * { fill: currentColor; stroke: var(--sav-ink-border, currentColor); stroke-width: 1.2; } /* Brutal: inked outlines, so an empty shape stays light */
       .s .full { position: absolute; inset: 0; color: var(--color); clip-path: inset(0 calc(100% - var(--_f, 0%)) 0 0); }
       :host(:not([readonly]):not([disabled])) .s:hover { transform: scale(1.15); }
       :host([readonly]) .s, :host([disabled]) .s { cursor: default; }
@@ -3523,6 +3529,8 @@
       :host([appearance="pills"]) .ink { display: none; }
       :host([appearance="segmented"]) .nav { box-shadow: none; display: inline-flex; border: var(--sav-border-width) solid var(--sav-color-border); background: var(--sav-color-surface-2); padding: 3px; border-radius: var(--sav-radius); gap: 2px; max-width: 100%; }
       :host([appearance="segmented"]) .tab { border-radius: calc(var(--sav-radius) - 2px); padding: .45rem .95rem; }
+      /* across, the segmented bar is as tall as a field or a button (and as the segmented radio buttons) */
+      :host([appearance="segmented"]:not([data-vertical])) .tab { min-height: calc(var(--sav-control-md) - 6px - 2 * var(--sav-border-width)); padding-block: 0; }
       :host([appearance="segmented"]) .tab::before { inset: 0; }
       :host([appearance="segmented"]) .tab[aria-selected="true"] { color: var(--sav-color-text); --_tb: var(--sav-color-surface); --_tsh-img: var(--sav-sheen, none); --_ts: var(--sav-tab-segment-shadow, var(--sav-shadow-sm)); }
       :host([appearance="segmented"]) .ink { display: none; }
@@ -4284,14 +4292,25 @@
     `;
     connectedCallback() {
       if (this.shadowRoot.firstChild) return;
-      this.shadowRoot.innerHTML = '<div class="w" part="base" tabindex="0"><slot></slot></div>';
+      this.shadowRoot.innerHTML = '<div class="w" part="base"><slot></slot></div>';
       injectTableCss();
+      // the frame is a stop of the Tab key only while the table is wider than it (so the keyboard can scroll it); otherwise it is just a frame
+      this._ro = new ResizeObserver(() => this.scrollable());
+      this._ro.observe(this.$('.w'));
       this.$('slot').addEventListener('slotchange', () => this.setup());
       this.setup();
     }
     get table() { return this.querySelector('table'); }
+    scrollable() {
+      const w = this.$('.w'), t = this.table;
+      if (w.scrollWidth > w.clientWidth + 1) {
+        w.tabIndex = 0; w.setAttribute('role', 'region');
+        w.setAttribute('aria-label', this.getAttribute('label') || t?.caption?.textContent.trim() || T(this, 'Table'));
+      } else if (w.hasAttribute('tabindex')) { w.removeAttribute('tabindex'); w.removeAttribute('role'); w.removeAttribute('aria-label'); }
+    }
     setup() {
       const t = this.table; if (!t) return;
+      if (!this._seen) { this._seen = t; this._ro.observe(t); } else if (this._seen !== t) { this._ro.unobserve(this._seen); this._seen = t; this._ro.observe(t); }
       t.classList.add('sav-table-t');
       if (!this.hasAttribute('sortable')) return;
       t.querySelectorAll('thead th').forEach((th, i) => {
@@ -4444,15 +4463,18 @@
   /** A one-time code split into boxes: numbers only, letters only, letters and numbers, or any character; any length. */
   class SavOtp extends SavFormControl {
     static styles = [FIELD, SIZES, `
-      .cells { display: flex; align-items: center; gap: var(--gap, .5rem); flex-wrap: wrap; }
-      .cell { position: relative; isolation: isolate; width: calc(var(--_h) * 1.05); height: calc(var(--_h) * 1.2); }
-      .cell::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--sav-radius); background: var(--sav-color-input-bg); background-image: var(--sav-sheen, none);
-        border: var(--sav-border-width) solid var(--sav-color-border-strong); box-shadow: var(--sav-control-shadow, none); transform: rotate(${TILT});
+      /* the cells keep their size while they fit, then all shrink together (never onto a second line) */
+      .cells { display: flex; align-items: center; gap: var(--gap, clamp(.25rem, 1.6%, .5rem)); }
+      .cell { position: relative; isolation: isolate; flex: 0 1 calc(var(--_h) * 1.05); min-width: calc(var(--_fs) * 1.35); height: calc(var(--_h) * 1.2); }
+      .cell::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: min(var(--sav-radius), 30%); background: var(--sav-color-input-bg); background-image: var(--sav-field-sheen, var(--sav-sheen, none));
+        border: var(--sav-border-width) solid var(--sav-color-border-strong); box-shadow: var(--sav-field-shadow, var(--sav-control-shadow, inset 0 1px 2px rgb(20 24 40 / .05))); transform: rotate(${TILT});
+        -webkit-backdrop-filter: var(--sav-backdrop, none); backdrop-filter: var(--sav-backdrop, none);
         transition: border-color calc(var(--sav-duration) * var(--sav-motion, 1)), box-shadow calc(var(--sav-duration) * var(--sav-motion, 1)), transform calc(.2s * var(--sav-motion, 1)) var(--sav-easing); }
-      .cell:focus-within::before { transform: none; border-color: var(--sav-color-primary); box-shadow: 0 0 0 3px color-mix(in oklab, var(--sav-color-primary) 22%, transparent); }
+      .cell:focus-within::before { transform: none; background-color: var(--sav-field-bg-focus, var(--sav-color-input-bg)); border-color: var(--sav-field-focus-border, var(--sav-color-primary));
+        box-shadow: var(--sav-field-focus-shadow, 0 0 0 3px color-mix(in oklab, var(--sav-color-primary) 22%, transparent)), var(--sav-field-shadow, var(--sav-control-shadow, 0 0 transparent)); }
       .cell.on::before { border-color: color-mix(in oklab, var(--sav-color-primary) 55%, var(--sav-color-border-strong)); }
       :host([data-user-invalid]) .cell::before { border-color: var(--sav-color-danger); }
-      .cell input { width: 100%; height: 100%; padding: 0; margin: 0; border: 0; outline: 0; background: none; text-align: center; color: var(--sav-color-text);
+      .cell input { width: 100%; min-width: 0; height: 100%; padding: 0; margin: 0; border: 0; outline: 0; background: none; text-align: center; color: var(--sav-color-text);
         font: inherit; font-size: calc(var(--_fs) * 1.35); font-weight: var(--sav-font-weight-bold); font-variant-numeric: tabular-nums; text-transform: var(--_case, none); caret-color: var(--sav-color-primary); }
       .sep { color: var(--sav-color-text-muted); font-weight: var(--sav-font-weight-bold); }
       :host([disabled]) .cells { opacity: .55; }
@@ -4613,14 +4635,15 @@
   const THEMES = [['light', 'Light', 'sun'], ['dark', 'Dark', 'moon'], ['auto', 'Auto', 'theme-auto']];
   /** Light, dark or automatic (follows the system), each with its icon: a menu or three buttons; no-auto leaves only light and dark. With apply it switches the page by itself. */
   class SavThemeChoice extends SavElement {
-    static styles = `
+    static styles = [SIZES, `
       :host { display: inline-block; vertical-align: middle; }
-      .seg { display: inline-flex; gap: 2px; padding: 3px; border: var(--sav-border-width) solid var(--sav-color-border); border-radius: var(--sav-radius); background: var(--sav-color-surface-2); }
-      .seg button { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: .4rem; padding: .35rem .7rem; border: 0; border-radius: calc(var(--sav-radius) - 2px); background: none; color: var(--sav-color-text-muted); font: inherit; font-size: var(--sav-font-size-sm); font-weight: var(--sav-font-weight-semibold); cursor: pointer; }
+      /* as tall as a field or a button of the same size */
+      .seg { display: inline-flex; gap: 2px; height: var(--_h); padding: 3px; border: var(--sav-border-width) solid var(--sav-color-border); border-radius: var(--sav-radius); background: var(--sav-color-surface-2); }
+      .seg button { position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: .4rem; padding: 0 .7rem; border: 0; border-radius: calc(var(--sav-radius) - 2px); background: none; color: var(--sav-color-text-muted); font: inherit; font-size: var(--sav-font-size-sm); font-weight: var(--sav-font-weight-semibold); cursor: pointer; }
       .seg button::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--_b, transparent); background-image: var(--_bi, none); box-shadow: var(--_s, none); transform: rotate(${TILT}); }
       .seg button[aria-checked="true"] { color: var(--sav-color-text); --_b: var(--sav-color-surface); --_bi: var(--sav-sheen, none); --_s: var(--sav-tab-segment-shadow, var(--sav-shadow-sm)); }
       :host([icons-only]) .seg .t { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
-    `;
+    `];
     static get observedAttributes() { return ['value', 'appearance', 'icons-only', 'apply', 'size', 'no-auto']; }
     /** The choices: light, dark and auto, or only light and dark with no-auto. */
     get themes() { return this.hasAttribute('no-auto') ? THEMES.filter(([k]) => k !== 'auto') : THEMES; }
@@ -6156,7 +6179,7 @@
       desktop and mobile take one address or several separated by spaces; their -alt attributes describe them, separated by |. */
   class SavShowcase extends SavElement {
     static styles = `
-      :host { display: block; width: 100%; min-width: 0; }
+      :host { display: block; width: 100%; min-width: 0; container-type: inline-size; }
       .s { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(1.5rem, 5vw, 4rem); align-items: center; }
       :host([reverse]) .media { order: 2; }
       .media { position: relative; isolation: isolate; min-height: 10rem; }
@@ -6193,7 +6216,8 @@
       .p { margin: 0; color: var(--sav-color-text-muted); font-size: 1.05rem; line-height: 1.6; }
       .p:empty { display: none; }
       .act { display: flex; flex-wrap: wrap; gap: .6rem; }
-      @media (max-width: 760px) { .s { grid-template-columns: 1fr; } :host([reverse]) .media { order: 0; } }
+      /* one column when the showcase itself is narrow (a phone, but also a narrow column on a wide screen) */
+      @container (max-width: 760px) { .s { grid-template-columns: 1fr; } :host([reverse]) .media { order: 0; } }
     `;
     static get observedAttributes() { return ['desktop', 'mobile', 'desktop-alt', 'mobile-alt', 'heading', 'text', 'eyebrow']; }
     connectedCallback() { this.render(); }
@@ -6224,7 +6248,8 @@
       --sav-chart-4: var(--sav-color-warning); --sav-chart-5: var(--sav-color-danger); --sav-chart-6: #14b8a6; --sav-chart-7: #ec4899; --sav-chart-8: var(--sav-color-neutral); }
     .w { position: relative; }
     svg { display: block; width: 100%; height: auto; overflow: visible; }
-    .grid line { stroke: var(--sav-color-border); stroke-width: 1; }
+    /* grid lines stay quiet in every style (in Brutal the borders are ink: the grid takes a light ink instead) */
+    .grid line, .grid polygon { stroke: var(--sav-chart-grid, var(--sav-color-border)); stroke-width: 1; }
     .axis text, .lbl { fill: var(--sav-color-text-muted); }
     .val { fill: var(--sav-color-text); font-weight: 600; }
     .legend { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin-top: .6rem; font-size: .8rem; color: var(--sav-color-text-muted); }
@@ -6397,7 +6422,7 @@
       const max = Number(this.getAttribute('max')) || niceMax(Math.max(...ss.flatMap((s) => s.values))), lv = Number(this.getAttribute('levels')) || 4;
       const pt = (i, r) => { const a = (Math.PI * 2 * i) / n - Math.PI / 2; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; };
       let g = '<g class="grid">';
-      for (let k = 1; k <= lv; k++) g += `<polygon points="${labels.map((_, i) => pt(i, (R * k) / lv).join(',')).join(' ')}" style="fill:none;stroke:var(--sav-color-border)"/>`;
+      for (let k = 1; k <= lv; k++) g += `<polygon points="${labels.map((_, i) => pt(i, (R * k) / lv).join(',')).join(' ')}" style="fill:none"/>`;
       labels.forEach((_, i) => { const [x, y] = pt(i, R); g += `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}"/>`; });
       g += '</g><g class="axis">';
       labels.forEach((l, i) => { const [x, y] = pt(i, R + 16); g += `<text x="${x}" y="${y + 4}" text-anchor="${Math.abs(x - cx) < 4 ? 'middle' : x > cx ? 'start' : 'end'}">${esc(l)}</text>`; });
@@ -7900,8 +7925,8 @@
     static styles = [SIZES, `
       :host { display: inline-flex; vertical-align: middle; }
       .z { position: relative; isolation: isolate; display: inline-flex; align-items: center; height: var(--_h); font-size: var(--_fs); color: var(--sav-color-text); }
-      .z::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--sav-radius); background: var(--sav-color-input-bg); background-image: var(--sav-sheen, none);
-                   border: var(--sav-border-width) solid var(--sav-color-border-strong); box-shadow: var(--sav-control-shadow, none); transform: rotate(${TILT});
+      .z::before { content: ""; position: absolute; inset: 0; z-index: -1; border-radius: var(--sav-radius); background: var(--sav-color-input-bg); background-image: var(--sav-field-sheen, var(--sav-sheen, none));
+                   border: var(--sav-border-width) solid var(--sav-color-border-strong); box-shadow: var(--sav-field-shadow, var(--sav-control-shadow, inset 0 1px 2px rgb(20 24 40 / .05))); transform: rotate(${TILT});
                    -webkit-backdrop-filter: var(--sav-backdrop, none); backdrop-filter: var(--sav-backdrop, none); }
       button { position: relative; display: inline-grid; place-items: center; height: calc(100% - 6px); min-width: calc(var(--_h) - 6px); margin: 3px; padding: 0 .4rem; border: 0;
                border-radius: calc(var(--sav-radius) - 2px); background: none; color: inherit; font: inherit; cursor: pointer;

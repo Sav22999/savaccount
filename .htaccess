@@ -1,6 +1,6 @@
 # SavAccount — savaccount.eu (Aruba, Apache)
 Options -Indexes -MultiViews
-DirectoryIndex index.html
+DirectoryIndex page.php index.html
 
 # Server code and settings, repository and editor files are never served
 RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests|server)(/|$)
@@ -27,10 +27,12 @@ RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests|server)(/|$)
   RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   # The server
   RewriteRule ^(api/.+|cron/cleanup|picture/[A-Za-z0-9_-]{43}|oauth/(token|userinfo|revoke|jwks)|\.well-known/(openid-configuration|oauth-authorization-server))$ api.php [L]
-  # The pages of the site: one HTML file
-  RewriteRule ^(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|services|admin|admin/users|privacy|terms|changelog|docs|developers)/?$ index.html [L]
+  # The pages of the site: one HTML file (index.html), served by page.php with the title, description and structured data
+  # of each page for search engines and AI assistants
+  RewriteRule ^$ page.php [L]
+  RewriteRule ^(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|services|admin|admin/users|privacy|terms|changelog|docs|developers)/?$ page.php [L]
 </IfModule>
-ErrorDocument 404 /index.html
+ErrorDocument 404 /page.php
 
 <IfModule mod_headers.c>
   Header always set Strict-Transport-Security "max-age=31536000"
@@ -41,7 +43,7 @@ ErrorDocument 404 /index.html
   Header always set Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=(), clipboard-write=(self)"
   # The hash is the style that sav-table (assets/vendor/sav.js) adds to the page: compute it again when the library changes.
   # The pages only run the scripts of this site. Logos of the services are https pictures.
-  <FilesMatch "\.html$">
+  <FilesMatch "(\.html|^page\.php)$">
     Header always set Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'sha256-Fqx7RXuhmJELLHxuUq1kCh0clkcROHaWtXsbNwb5gTU='; style-src-attr 'unsafe-inline'; img-src 'self' data: https:; font-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
     Header set Cache-Control "private, no-cache"
   </FilesMatch>

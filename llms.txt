@@ -1,0 +1,35 @@
+# SavAccount
+
+> SavAccount (www.savaccount.eu) is one account to sign in to many websites and apps without going through Google, Microsoft or Apple, deciding what each service gets. It is a free OpenID Connect provider by Saverio Morelli, without adverts or tracking, with the data in the European Union. Italian and English.
+
+For people:
+
+- One account for many services: each service only gets the data you approve (identifier, profile, a confirmed email address, date of birth), and you can change your mind at any time.
+- Two-step verification with a passkey (fingerprint, face or device PIN), an authenticator app or an email code, plus recovery codes.
+- Many email addresses on one account, always verified; you pick which one each service gets.
+- No tracking: each service knows you by a different identifier (pairwise), so services cannot match your data.
+- Download all your data or delete the account at any time. Passwords are stored with Argon2id; codes, sessions and tokens only as hashes.
+
+For developers:
+
+- Standard OpenID Connect provider. Discovery: https://www.savaccount.eu/.well-known/openid-configuration
+- Authorization endpoint: https://www.savaccount.eu/authorize; token: https://www.savaccount.eu/oauth/token; userinfo: https://www.savaccount.eu/oauth/userinfo; revocation: https://www.savaccount.eu/oauth/revoke; JWKS: https://www.savaccount.eu/oauth/jwks; sign-out: https://www.savaccount.eu/logout
+- Authorization code flow only, with PKCE S256 required for every client (public clients with no secret too), exact redirect addresses, rotating refresh tokens with reuse detection, RS256 ID tokens, consent always asked.
+- Scopes: openid (an identifier only for this service), profile (first name, last name, display name, picture, language), email (a confirmed address), birthdate, offline_access (refresh tokens).
+- Recognise people by `sub`, never by email.
+- Register a service (up to 5 per account, two-step verification required) in the panel at https://www.savaccount.eu/services to get a client_id (and a client_secret for confidential clients). New services show a "Not verified" notice until an administrator checks them.
+- Ready-made button for any site: `<script src="https://www.savaccount.eu/button/v1/savaccount.js"></script>` then `<savaccount-button client-id="YOUR_CLIENT_ID" redirect-uri="https://example.com/" scope="openid profile email"></savaccount-button>`; `SavAccount.finish()` completes the sign-in on the return page and gives the claims.
+
+## Pages
+
+- [SavAccount](https://www.savaccount.eu/): what it is
+- [Docs](https://www.savaccount.eu/docs): how to connect a site or an app, with examples for a site without a server, PHP and Node
+- [Privacy](https://www.savaccount.eu/privacy): what SavAccount keeps, for how long, who gets it
+- [Terms](https://www.savaccount.eu/terms): the conditions of use (the Italian text is the legally binding one)
+- [What's new](https://www.savaccount.eu/changelog): the changes in each version
+
+## Optional
+
+- [Saverio Morelli](https://www.saveriomorelli.com/): the author and his other projects (https://www.saveriomorelli.com/llms.txt)
+- [Illerom](https://www.illerom.eu/llms.txt): the projects and the SavOffice apps that sign in with SavAccount
+- [SavComponents](https://www.savcomponents.com/llms.txt): the web components the site is built with

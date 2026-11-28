@@ -13,6 +13,7 @@ One account to sign in to many services, deciding what each one gets: an OpenID 
 | `server/` | Code and settings, never served: accounts, two-step verification, services, OpenID Connect. `server/tests/` has the end-to-end test |
 | `server/credentials.php` | Git-ignored; template in `server/credentials-sample.php` |
 | `button/v1/` | The "Continue with SavAccount" button for other sites: web component and SVG pictures. Keep v1 compatible: other sites load it |
+| `button/<version>/` | A frozen copy of the button (same files) that never changes, with its `integrity.json` (sha384): sites that want Subresource Integrity pin this one. `tools/freeze-button.sh` makes it from `button/v1/` |
 | `assets/examples/` | The code shown on /docs, tested as it is |
 | `.htaccess` | Routes, https, Content-Security-Policy |
 

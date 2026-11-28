@@ -1,5 +1,10 @@
 <!-- index.html — without a server: a "public" service, no secret. Register https://example.com/ as redirect address. -->
 <script src="https://www.savaccount.eu/button/v1/savaccount.js"></script>
+<!-- button/v1/ auto-updates. To pin the exact bytes (Subresource Integrity), load a frozen version instead,
+     with the hash from https://www.savaccount.eu/button/1.0.0/integrity.json:
+<script src="https://www.savaccount.eu/button/1.0.0/savaccount.js"
+  integrity="sha384-KnMA6eLj0nSvHAhm0VuFW2vNv3R5qntjjGLLxHuKBNzb3CU7IqQEz/yDRN6TNBOG"
+  crossorigin="anonymous"></script> -->
 
 <savaccount-button client-id="YOUR_CLIENT_ID" redirect-uri="https://example.com/" scope="openid profile email"></savaccount-button>
 <p id="who"></p>

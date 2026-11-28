@@ -2,6 +2,9 @@
 import { html, render, $, $$, lang, row } from './core.js';
 
 const ISSUER = 'https://www.savaccount.eu';
+// The frozen button for sites that pin it with Subresource Integrity. Keep in step with button/<version>/integrity.json.
+const BUTTON_VERSION = '1.0.0';
+const BUTTON_SRI = 'sha384-KnMA6eLj0nSvHAhm0VuFW2vNv3R5qntjjGLLxHuKBNzb3CU7IqQEz/yDRN6TNBOG';
 const L = (it, en) => (lang() === 'it' ? it : en);
 const block = (language, code, filename = '') => html`<sav-code-block language="${language}" ${filename ? html`filename="${filename}"` : ''} data-code="${code}"></sav-code-block>`;
 
@@ -56,6 +59,10 @@ export async function docsView(el) {
       ['href', L('la pagina del tuo server che avvia l’accesso', 'the page of your server that starts the sign-in')], ['client-id · redirect-uri · scope', L('senza server: il pulsante avvia l’accesso da solo, con PKCE', 'without a server: the button starts the sign-in by itself, with PKCE')],
       ['lang', L('it, en, fr, de, es… 25 lingue', 'it, en, fr, de, es… 25 languages')], ['theme', 'brand · light · dark · auto'], ['shape', 'tilt · straight · rounded'], ['size', 'sm · md · lg'], ['type', 'button · icon'], ['block', L('tutta la larghezza', 'full width')], ['disabled', L('spento', 'off')]])}
     <p>${L('Eventi: ', 'Events: ')}<sav-code>savaccount-start</sav-code> ${L('(annullabile)', '(cancelable)')}, <sav-code>savaccount-error</sav-code>. ${L('Con una Content-Security-Policy aggiungi', 'With a Content-Security-Policy add')} <sav-code>script-src ${ISSUER}</sav-code>${L(' e, senza server,', ' and, without a server,')} <sav-code>connect-src ${ISSUER}</sav-code>.</p>
+    <sav-heading level="3" size="5">${L('Fissare la versione (SRI)', 'Pin the version (SRI)')}</sav-heading>
+    <p>${L('L’indirizzo ', 'The ')}<sav-code>button/v1/</sav-code>${L(' si aggiorna da solo: le correzioni compatibili sovrascrivono il file, così non devi fare nulla, ma non puoi usare Subresource Integrity. Per fissare i byte esatti dello script, carica una versione congelata — ', ' address updates itself: compatible fixes overwrite the file, so you do nothing, but you cannot use Subresource Integrity. To pin the exact bytes of the script, load a frozen version — ')}<sav-code>button/${BUTTON_VERSION}/</sav-code>${L(', che non cambia mai — con il suo hash.', ', which never changes — with its hash.')}</p>
+    ${block('html', `<script src="${ISSUER}/button/${BUTTON_VERSION}/savaccount.js"\n  integrity="${BUTTON_SRI}"\n  crossorigin="anonymous" defer></script>`)}
+    <p>${L('L’hash è anche in ', 'The hash is also at ')}<sav-code>${ISSUER}/button/${BUTTON_VERSION}/integrity.json</sav-code>. ${L('Il CORS del pulsante è già aperto, quindi l’SRI funziona da un altro dominio.', 'The button’s CORS is already open, so SRI works from another domain.')}</p>
     <p>${L('Non vuoi script? Usa le immagini SVG, una per lingua e colore, dentro un normale link:', 'No scripts? Use the SVG pictures, one per language and colour, inside a plain link:')}</p>
     ${block('html', `<a href="/login"><img src="${ISSUER}/button/v1/images/continue-${it ? 'it' : 'en'}-brand.svg" alt="${it ? 'Continua con SavAccount' : 'Continue with SavAccount'}" height="54"></a>`)}`)}
 

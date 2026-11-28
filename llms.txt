@@ -19,6 +19,7 @@ For developers:
 - Recognise people by `sub`, never by email.
 - Register a service (up to 5 per account, two-step verification required) in the panel at https://www.savaccount.eu/services to get a client_id (and a client_secret for confidential clients). New services show a "Not verified" notice until an administrator checks them.
 - Ready-made button for any site: `<script src="https://www.savaccount.eu/button/v1/savaccount.js"></script>` then `<savaccount-button client-id="YOUR_CLIENT_ID" redirect-uri="https://example.com/" scope="openid profile email"></savaccount-button>`; `SavAccount.finish()` completes the sign-in on the return page and gives the claims.
+- `button/v1/savaccount.js` auto-updates (patches overwrite it in place), so it carries no Subresource Integrity hash. To pin the exact bytes, load a frozen version — `<script src="https://www.savaccount.eu/button/1.0.0/savaccount.js" integrity="sha384-…" crossorigin="anonymous"></script>` — with the hash from `https://www.savaccount.eu/button/1.0.0/integrity.json`. CORS for the button is already open, so SRI works cross-origin.
 
 ## Pages
 

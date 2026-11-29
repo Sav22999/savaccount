@@ -3,6 +3,12 @@
 
 export const CHANGES = [
   {
+    version: '1.4.0', date: '2026-11-29', changes: [
+      ['new', 'Accesso con codice QR: su un nuovo dispositivo inquadri il codice con un dispositivo su cui hai già effettuato l’accesso (o ne inserisci il codice breve) e confermi lì, senza scrivere email e password. Se la verifica in due passaggi è attiva, il nuovo dispositivo la chiede comunque.', 'Sign-in with a QR code: on a new device you scan the code with a device where you are already signed in (or enter its short code) and confirm there, without typing email and password. If two-step verification is on, the new device still asks for it.'],
+      ['better', 'Chi approva vede dispositivo, indirizzo approssimativo e il codice che deve comparire sul nuovo schermo; il codice dura 3 minuti e vale una volta sola.', 'Whoever approves sees the device, the approximate address and the code the new screen must show; the code lasts 3 minutes and works only once.'],
+    ],
+  },
+  {
     version: '1.3.0', date: '2026-11-26', changes: [
       ['new', 'Immagine del profilo (JPG, PNG o WebP fino a 5 MB), condivisa con i servizi insieme al profilo: la mostrano al posto delle iniziali.', 'Profile picture (JPG, PNG or WebP up to 5 MB), shared with services together with the profile: they show it instead of the initials.'],
       ['new', 'Cliccando sul numero di versione si apre questa pagina delle novità.', 'Clicking the version number opens this page of what’s new.'],

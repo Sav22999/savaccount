@@ -61,6 +61,9 @@ sav-list.who { margin: -.4rem -1rem; }
 sav-list-item::part(title) { overflow-wrap: anywhere; }
 .qr { width: min(100%, 200px); margin: 0 auto; border: var(--sav-border-width) solid var(--sav-color-border); }
 .qr svg { display: block; width: 100%; }
+.qr-login { width: min(100%, 220px); }
+.qr-or, .qr-left { text-align: center; margin: 0; }
+sav-code.qr-code { display: block; width: max-content; margin: 0 auto; padding: .4em .8em; font-size: 1.35rem; letter-spacing: .12em; }
 .codes { text-align: center; }
 .codes sav-code { display: block; padding: .5em; font-size: 1rem; letter-spacing: .04em; }
 /* the boxes of a code are centred, with their label */

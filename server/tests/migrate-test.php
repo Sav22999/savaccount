@@ -1,5 +1,5 @@
 <?php
-/** SavAccount — the upgrade of an existing database (version 1 → 4), only on a throwaway one ("…_test"). */
+/** SavAccount — the upgrade of an existing database (version 1 → 5), only on a throwaway one ("…_test"). */
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../lib/bootstrap.php';
@@ -29,4 +29,4 @@ $old = $pdo->query("SELECT verified_at, owner_id, blocked_at FROM `{$p}clients` 
 $fk = $pdo->query("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'fk_{$p}cl_owner'")->fetchColumn();
 echo 'after: [', $cols(), "] schema v$v, old service verified at {$old['verified_at']}, owner ", var_export($old['owner_id'], true), ", foreign key $fk\n";
 echo '       ', $v3(), "\n";
-echo ($v === '4' && strpos($v3(), '1 pictures table, 1 grants.picture_key') !== false && $old['verified_at'] === '2026-11-20 10:00:00' && $old['owner_id'] === null && $fk == 1 && strpos($v3(), "1 passkeys table") === 0 && strpos($v3(), "'passkey'") !== false) ? "upgrade OK\n" : "UPGRADE FAILED\n";
+echo ($v === '5' && strpos($v3(), "'qr'") !== false && strpos($v3(), '1 pictures table, 1 grants.picture_key') !== false && $old['verified_at'] === '2026-11-20 10:00:00' && $old['owner_id'] === null && $fk == 1 && strpos($v3(), "1 passkeys table") === 0 && strpos($v3(), "'passkey'") !== false) ? "upgrade OK\n" : "UPGRADE FAILED\n";

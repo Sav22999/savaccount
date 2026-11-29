@@ -134,6 +134,8 @@ return [
         rate_limit('mfa', 'user:' . $u['id'], 15, 15);
         $method = s('method', 10);
         $code = s('code', 20);
+        $qr = !empty($c['data']['qr']); // the first step was a QR code approved by another device, not the password
+        $first = $qr ? 'swk' : 'pwd';
         if ($method === 'passkey' && !empty($c['data']['passkey'])) {
             count_attempt($c);
             try {
@@ -142,18 +144,18 @@ return [
                 fail('passkey_wrong', 422);
             }
             q('UPDATE ' . t('passkeys') . ' SET sign_count = ?, last_used_at = ? WHERE id = ?', [$count, now_utc(), $key['id']]);
-            $amr = ['pwd', 'hwk', 'mfa'];
+            $amr = [$first, 'hwk', 'mfa'];
         } elseif ($method === 'email' && !empty($u['email_2fa'])) {
             check_code($c, $code);
-            $amr = ['pwd', 'otp', 'mfa'];
+            $amr = [$first, 'otp', 'mfa'];
         } elseif ($method === 'totp') {
             count_attempt($c);
             if (!totp_check($u, $code)) fail('code_wrong', 422);
-            $amr = ['pwd', 'otp', 'mfa'];
+            $amr = [$first, 'otp', 'mfa'];
         } elseif ($method === 'recovery') {
             count_attempt($c);
             if (!use_recovery_code($u, $code)) fail('code_wrong', 422);
-            $amr = ['pwd', 'kba', 'mfa'];
+            $amr = [$first, 'kba', 'mfa'];
             notify($u, 'recovery_used');
         } else {
             fail('bad_request');
@@ -165,7 +167,56 @@ return [
             if ((int)$c['data']['sudo'] !== $s['id']) fail('forbidden', 403);
             sudo_on($s, true);
         }
-        finish_login($u, $amr, !empty($c['data']['remember']));
+        finish_login($u, $amr, !empty($c['data']['remember']), !$qr);
+    },
+
+    // ---------- Signing in with a QR code (see accounts.php)
+
+    /** The new device: a request, with the address of its QR code and the short code. */
+    'auth.qr.start' => function () {
+        rate_limit('qr', ip_subject(), 30, 60);
+        $scan = new_token();
+        $code = qr_code_for($scan);
+        $c = new_challenge('qr', null, null, ['state' => 'waiting', 'remember' => !empty(body()['remember']), 'device' => device_label(), 'ip' => ip_short()]);
+        q('UPDATE ' . t('challenges') . ' SET link_hash = ?, code_hash = ?, expires_at = ? WHERE id = ?', [token_hash($scan), qr_code_hash($code), now_utc(QR_SECONDS), $c['row']['id']]);
+        ok(['challenge' => $c['token'], 'url' => cfg('site') . '/qr#t=' . $scan, 'code' => $code, 'expiresIn' => QR_SECONDS]);
+    },
+
+    /** The new device asks every few seconds: still waiting, refused, or approved (session, or the second step first). */
+    'auth.qr.poll' => function () {
+        $c = challenge(body()['challenge'] ?? '', ['qr']);
+        $state = $c['data']['state'] ?? '';
+        if ($state === 'waiting') ok(['status' => 'waiting']);
+        consume($c);
+        if ($state !== 'approved' || !$c['user_id']) fail('qr_denied', 410);
+        $u = user_row((int)$c['user_id']);
+        if (!$u || $u['status'] !== 'active') fail('disabled', 403);
+        $remember = !empty($c['data']['remember']);
+        if (has_2fa($u)) ok(['mfa' => start_mfa($u, ['remember' => $remember, 'qr' => 1])]);
+        finish_login($u, ['swk'], $remember, false);
+    },
+
+    /** The device already signed in: which device is asking, before approving. */
+    'auth.qr.info' => function () {
+        $s = writer();
+        $c = qr_request($s);
+        $token = body()['token'] ?? null;
+        ok(['device' => (string)($c['data']['device'] ?? ''), 'ip' => (string)($c['data']['ip'] ?? ''), 'at' => iso($c['created_at']),
+            'code' => is_string($token) ? qr_code_for($token) : qr_code_clean(s('code', 20))]);
+    },
+
+    'auth.qr.approve' => function () {
+        $s = writer();
+        $c = qr_request($s);
+        qr_answer($c, (int)$s['user_id'], 'approved');
+        log_event((int)$s['user_id'], 'qr_approved', (string)($c['data']['device'] ?? ''));
+        ok();
+    },
+
+    'auth.qr.deny' => function () {
+        $s = writer();
+        qr_answer(qr_request($s), null, 'denied');
+        ok();
     },
 
     /** Confirms the password (and the second step) before a sensitive action. */

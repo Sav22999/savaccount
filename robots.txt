@@ -9,6 +9,7 @@ Disallow: /oauth/
 Disallow: /authorize
 Disallow: /link
 Disallow: /reset
+Disallow: /qr
 Disallow: /picture/
 
 User-agent: GPTBot
@@ -35,6 +36,7 @@ Disallow: /oauth/
 Disallow: /authorize
 Disallow: /link
 Disallow: /reset
+Disallow: /qr
 Disallow: /picture/
 
 Sitemap: https://www.savaccount.eu/sitemap.xml

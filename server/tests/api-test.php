@@ -253,6 +253,34 @@ check('new device signs in', isset($phone->call('auth.login', ['email' => 'ADA@e
 check('new device email', strpos(last_mail('ada@example.test')['subject'], 'Nuovo accesso') === 0);
 check('remember lasts 30 days', stripos($phone->headers['set-cookie'], 'max-age=2592000') > 0, $phone->headers['set-cookie']);
 
+// ---------- sign-in with a QR code (Ada has no second step yet; $phone is signed in)
+$tv = new Browser('203.0.113.5', 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0');
+$q = $tv->call('auth.qr.start', ['remember' => true]);
+check('QR request', strlen($q['challenge'] ?? '') === 43 && preg_match('~/qr#t=([A-Za-z0-9_-]{43})$~', $q['url'] ?? '', $m) && preg_match('/^[A-HJ-NP-Z2-9]{8}$/', $q['code'] ?? ''), $q);
+$scan = $m[1] ?? '';
+check('QR waits', ($tv->call('auth.qr.poll', ['challenge' => $q['challenge']])['status'] ?? '') === 'waiting' && $tv->token === '');
+check('QR needs a signed-in device', (new Browser('203.0.113.6'))->call('auth.qr.info', ['token' => $scan])['http'] === 401);
+$info = $phone->call('auth.qr.info', ['token' => $scan]);
+check('QR info: who asks, and the same code', $info['device'] === 'Firefox · Linux' && $info['ip'] === '203.0.113.x' && $info['code'] === $q['code'], $info);
+check('QR info by the short code', $phone->call('auth.qr.info', ['code' => strtolower(substr($q['code'], 0, 4) . '-' . substr($q['code'], 4))])['code'] === $q['code']);
+check('QR: a wrong short code', $phone->call('auth.qr.info', ['code' => 'AAAAAAAA'])['error'] === 'qr_expired');
+check('QR: the secret of the new device is not the scan token', $phone->call('auth.qr.info', ['token' => $q['challenge']])['error'] === 'qr_expired');
+check('QR approve needs CSRF', $phone->call('auth.qr.approve', ['token' => $scan], ['nocsrf' => true])['error'] === 'csrf');
+check('QR approve', $phone->call('auth.qr.approve', ['token' => $scan])['ok'] === true);
+check('QR approved once', $phone->call('auth.qr.approve', ['code' => $q['code']])['error'] === 'qr_expired');
+$r = $tv->call('auth.qr.poll', ['challenge' => $q['challenge']]);
+check('QR signs in', ($r['user']['email'] ?? '') === 'ada@example.test' && $tv->token !== '' && $r['sudo'] === false, $r);
+check('QR session is not a password confirmation', $tv->call('password.change', ['password' => 'Another-long-password-9'])['error'] === 'sudo_required');
+check('QR session remembered', stripos($tv->headers['set-cookie'] ?? '', 'max-age=2592000') > 0 || $tv->call('auth.me')['user'] !== null);
+check('QR request used up', $tv->call('auth.qr.poll', ['challenge' => $q['challenge']])['http'] === 410);
+check('QR amr', one('SELECT amr FROM ' . t('sessions') . ' WHERE token_hash = ?', [token_hash($tv->token)])['amr'] === 'swk');
+$q2 = (new Browser('203.0.113.7'))->call('auth.qr.start', []);
+$tv2 = new Browser('203.0.113.7');
+check('QR refuse', $phone->call('auth.qr.deny', ['code' => $q2['code']])['ok'] === true && $tv2->call('auth.qr.poll', ['challenge' => $q2['challenge']])['error'] === 'qr_denied');
+$q3 = $tv2->call('auth.qr.start', []);
+q('UPDATE ' . t('challenges') . ' SET expires_at = ? WHERE token_hash = ?', [now_utc(-1), token_hash($q3['challenge'])]);
+check('QR expires', $phone->call('auth.qr.info', ['code' => $q3['code']])['error'] === 'qr_expired' && $tv2->call('auth.qr.poll', ['challenge' => $q3['challenge']])['http'] === 410);
+
 // ---------- CSRF, sudo
 check('CSRF token needed', $b->call('profile.save', $reg, ['nocsrf' => true])['error'] === 'csrf');
 $good = $b->csrf;
@@ -319,6 +347,16 @@ check('recovery code', isset($y->call('auth.mfa', ['challenge' => $r['mfa']['cha
 $y = new Browser('192.0.2.72');
 $r = $y->call('auth.login', ['email' => 'ada@example.test', 'password' => $pw]);
 check('recovery code works once', $y->call('auth.mfa', ['challenge' => $r['mfa']['challenge'], 'method' => 'recovery', 'code' => $recovery[0]])['error'] === 'code_wrong');
+
+// a QR code does not skip the second step
+$tv = new Browser('203.0.113.8');
+$q = $tv->call('auth.qr.start', []);
+$b->call('auth.qr.approve', ['code' => $q['code']]);
+$r = $tv->call('auth.qr.poll', ['challenge' => $q['challenge']]);
+check('QR asks the second step', ($r['mfa']['methods'] ?? null) === ['totp', 'recovery'] && $tv->token === '', $r);
+$r2 = $tv->call('auth.mfa', ['challenge' => $r['mfa']['challenge'], 'method' => 'recovery', 'code' => $recovery[9]]);
+check('QR then the second step signs in', ($r2['user']['mfa'] ?? false) === true && $r2['sudo'] === false, $r2);
+check('QR + second step amr', (one('SELECT amr FROM ' . t('sessions') . ' WHERE token_hash = ?', [token_hash($tv->token)])['amr'] ?? '') === 'swk kba mfa');
 
 // ---------- email step
 $limits();

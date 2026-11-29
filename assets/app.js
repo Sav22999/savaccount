@@ -1,7 +1,7 @@
 // SavAccount — the router and the frame of the pages.
 import { t, errorText } from './i18n.js';
 import { html, render, $, $$, api, state, refreshMe, ApiError } from './core.js';
-import { loginView, registerView, forgotView, resetView, linkView, remembered } from './auth.js';
+import { loginView, registerView, forgotView, resetView, linkView, qrApproveView, remembered } from './auth.js';
 import { authorizeView, logoutView } from './oauth.js';
 import { profileView, emailsView, securityView, appsView, activityView } from './account.js';
 import { servicesView, usersView, myServicesView } from './admin.js';
@@ -15,7 +15,7 @@ const app = document.getElementById('app');
 const ROUTES = {
   '/': [landingView, 'public', 'SavAccount'],
   '/login': [loginView, 'bare', 'login'], '/register': [registerView, 'bare', 'register'], '/forgot': [forgotView, 'bare', 'forgot_title'],
-  '/reset': [resetView, 'bare', 'reset_title'], '/link': [linkView, 'bare', 'link_title'],
+  '/reset': [resetView, 'bare', 'reset_title'], '/link': [linkView, 'bare', 'link_title'], '/qr': [qrApproveView, 'bare', 'qr_approve_title'],
   '/authorize': [authorizeView, 'bare', 'login'], '/logout': [logoutView, 'bare', 'logout'],
   '/account': [profileView, 'account', 'nav_profile', 'user-round'], '/emails': [emailsView, 'account', 'nav_emails', 'at-sign'], '/security': [securityView, 'account', 'nav_security', 'shield-check'],
   '/apps': [appsView, 'account', 'nav_apps', 'blocks'], '/activity': [activityView, 'account', 'nav_activity', 'activity'],
@@ -26,7 +26,7 @@ const ROUTES = {
 
 // the secret of an email link leaves the address bar (and the history) as soon as it is read
 let linkToken = '';
-if (['/link', '/reset'].includes(location.pathname)) {
+if (['/link', '/reset', '/qr'].includes(location.pathname)) {
   linkToken = new URLSearchParams(location.hash.slice(1)).get('t') || '';
   if (location.hash) history.replaceState(null, '', location.pathname);
 }
@@ -107,6 +107,10 @@ export async function route() {
     if (path === '/link' || path === '/reset') {
       if (!linkToken) return go('/login', true);
       await view(el, { token: linkToken, go, done });
+    } else if (path === '/qr') {
+      const token = linkToken; // once: going back to /qr asks for the code
+      linkToken = '';
+      await view(el, { token, go, done });
     } else await view(el, { go, done });
   } catch (e) {
     if (mine !== turn) return;

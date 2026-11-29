@@ -199,18 +199,18 @@ function me(?array $s = null): array
     ];
 }
 
-/** Opens the session and answers. */
-function finish_login(array $u, array $amr, bool $remember): void
+/** Opens the session and answers. $sudo: false when no password was typed here (a QR code), see create_session(). */
+function finish_login(array $u, array $amr, bool $remember, bool $sudo = true): void
 {
     $known = (int)q('SELECT COUNT(*) FROM ' . t('events') . " WHERE user_id = ? AND kind IN ('login','register') AND device = ?", [$u['id'], device_label()])->fetchColumn();
     $any = (int)q('SELECT COUNT(*) FROM ' . t('events') . " WHERE user_id = ? AND kind IN ('login','register')", [$u['id']])->fetchColumn();
     // signing in again replaces the session this browser had
     $old = request_token();
     if (looks_like_token($old)) q('DELETE FROM ' . t('sessions') . ' WHERE token_hash = ?', [token_hash($old)]);
-    $s = create_session($u['id'], $amr, $remember);
-    log_event($u['id'], 'login');
+    $s = create_session($u['id'], $amr, $remember, $sudo);
+    log_event($u['id'], 'login', in_array('swk', $amr, true) ? 'QR' : '');
     if ($any && !$known) send_mail('new_login', primary_email($u['id'])['email'], $u['locale'], ['name' => $u['first_name'], 'device' => device_label(), 'ip' => ip_short()], cfg('site') . '/security');
-    $row = ['user' => user_row($u['id']), 'amr' => implode(' ', $amr), 'csrf' => $s['csrf'], 'sudo_until' => now_utc(SUDO_MINUTES * 60)];
+    $row = ['user' => user_row($u['id']), 'amr' => implode(' ', $amr), 'csrf' => $s['csrf'], 'sudo_until' => $sudo ? now_utc(SUDO_MINUTES * 60) : null];
     ok(me($row));
 }
 
@@ -248,4 +248,67 @@ function sudo_on(array $s, bool $mfa): void
 {
     q('UPDATE ' . t('sessions') . ' SET sudo_until = ?, auth_time = ?' . ($mfa ? ", amr = 'pwd otp mfa'" : '') . ' WHERE id = ?', [now_utc(SUDO_MINUTES * 60), now_utc(), $s['id']]);
     ok(['sudo' => true]);
+}
+
+// ---------- Signing in with a QR code ----------
+//
+// The new device asks (auth.qr.start) and keeps the secret of the request; it shows a QR code with the address
+// /qr#t=<scan token> and, for devices without a camera, a short code made from the same token. A device already signed in
+// opens the address (or types the code), sees which device is asking and approves it: the account is written on the
+// request. The new device, which asks every few seconds, then gets its session, or the second step first when the
+// account has one: the QR code replaces the password, never the second step.
+
+const QR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1: they look alike
+
+/** The short code of a request: 8 characters (40 bits) derived from the scan token, shown on both devices. */
+function qr_code_for(string $scan): string
+{
+    $bin = hash_hmac('sha256', $scan, subkey('qr-code'), true);
+    $bits = '';
+    foreach (str_split(substr($bin, 0, 5)) as $ch) $bits .= str_pad(decbin(ord($ch)), 8, '0', STR_PAD_LEFT);
+    $code = '';
+    foreach (str_split($bits, 5) as $b) $code .= QR_ALPHABET[bindec($b)];
+    return $code;
+}
+
+function qr_code_hash(string $code): string
+{
+    return keyed_hash('qr-code', $code);
+}
+
+/** "abcd-efgh", "ABCD EFGH" → "ABCDEFGH"; '' when it cannot be a code. */
+function qr_code_clean(string $v): string
+{
+    $v = strtoupper(preg_replace('/[\s-]+/', '', $v) ?? '');
+    return strlen($v) === 8 && strspn($v, QR_ALPHABET) === 8 ? $v : '';
+}
+
+/**
+ * The request that a device already signed in opens: by the token of the QR code or by the short code. Only one still
+ * waiting for an answer; the lookups are counted, so the short codes cannot be guessed.
+ */
+function qr_request(array $s): array
+{
+    rate_limit('qr_look', ip_subject(), 30, 15);
+    rate_limit('qr_look', 'user:' . $s['user_id'], 20, 15);
+    $token = body()['token'] ?? null;
+    if ($token !== null) {
+        $c = looks_like_token($token) ? one('SELECT * FROM ' . t('challenges') . " WHERE link_hash = ? AND kind = 'qr' AND expires_at > ?", [token_hash($token), now_utc()]) : null;
+    } else {
+        $code = qr_code_clean(s('code', 20));
+        $c = $code !== '' ? one('SELECT * FROM ' . t('challenges') . " WHERE code_hash = ? AND kind = 'qr' AND expires_at > ?", [qr_code_hash($code), now_utc()]) : null;
+    }
+    if (!$c) fail('qr_expired', 410);
+    $c['data'] = json_decode((string)$c['data'], true) ?: [];
+    if ($c['user_id'] || ($c['data']['state'] ?? '') !== 'waiting') fail('qr_expired', 410);
+    return $c;
+}
+
+/** Writes the answer on a request still waiting: of two answers at the same time only one counts. */
+function qr_answer(array $c, ?int $userId, string $state): void
+{
+    $data = json_encode(['state' => $state] + $c['data']);
+    $n = q('UPDATE ' . t('challenges') . " SET user_id = ?, data = ?, link_hash = NULL, code_hash = NULL WHERE id = ? AND user_id IS NULL AND link_hash IS NOT NULL AND expires_at > ?",
+        [$userId, $data, $c['id'], now_utc()])->rowCount();
+    if ($n !== 1) fail('qr_expired', 410);
 }

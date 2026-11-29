@@ -5,7 +5,8 @@
  * users           accounts: first and last name, password (Argon2id, peppered), two-step settings
  * emails          addresses of an account; verified_key is the address once verified (unique among all accounts)
  * sessions        browser sessions on savaccount.eu (SHA-256 of the token)
- * challenges      pending steps: confirm an address, second step of a sign-in, new password (codes and links are hashed)
+ * challenges      pending steps: confirm an address, second step of a sign-in, new password, sign-in with a QR code
+ *                 (codes and links are hashed)
  * recovery_codes  single-use codes for when the second step is not available
  * pictures        profile pictures (a JPEG made again by the server); self_key is the address for the account's own pages
  * passkeys        passkeys of an account, a way of the second step (only the public key: biometrics never leave the device)
@@ -84,7 +85,7 @@ function schema_statements(string $p): array
         "CREATE TABLE IF NOT EXISTS `{$p}challenges` (
             `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             `token_hash` CHAR(64) $bin NOT NULL,
-            `kind` ENUM('register','login','email','reset','email2fa','passkey') NOT NULL,
+            `kind` ENUM('register','login','email','reset','email2fa','passkey','qr') NOT NULL,
             `user_id` INT UNSIGNED NULL,
             `email_id` INT UNSIGNED NULL,
             `code_hash` CHAR(64) $bin NULL,
@@ -281,11 +282,18 @@ function migrate_v4(PDO $pdo, string $p): void
     if (!(int)$st->fetchColumn()) $pdo->exec("ALTER TABLE `{$p}grants` ADD COLUMN `picture_key` CHAR(43) CHARACTER SET ascii COLLATE ascii_bin NULL AFTER `last_used_at`, ADD UNIQUE KEY `uq_picture` (`picture_key`)");
 }
 
+/** Version 5: signing in on a new device with a QR code approved by a device already signed in (a challenge of a new kind). */
+function migrate_v5(PDO $pdo, string $p): void
+{
+    $pdo->exec("ALTER TABLE `{$p}challenges` MODIFY `kind` ENUM('register','login','email','reset','email2fa','passkey','qr') NOT NULL");
+}
+
 function install_schema(PDO $pdo, string $prefix): void
 {
     foreach (schema_statements($prefix) as $sql) $pdo->exec($sql);
     migrate_v2($pdo, $prefix);
     migrate_v3($pdo, $prefix);
     migrate_v4($pdo, $prefix);
+    migrate_v5($pdo, $prefix);
     $pdo->prepare("INSERT INTO `{$prefix}meta` (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")->execute([(string)SCHEMA_VERSION]);
 }

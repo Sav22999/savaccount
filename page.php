@@ -80,5 +80,5 @@ $html = preg_replace('#<html lang="[a-z]+"#', '<html lang="' . ($it ? 'it' : 'en
 // the security headers are the ones of index.html (.htaccess: FilesMatch for .html and page.php)
 header('Content-Type: text/html; charset=utf-8');
 header('Vary: Accept-Language');
-if (!$public && !preg_match('#^/(login|register|forgot|reset|link|authorize|logout|account|emails|security|apps|activity|services|admin|admin/users|developers)$#', $path)) http_response_code(404);
+if (!$public && !preg_match('#^/(login|register|forgot|reset|link|qr|authorize|logout|account|emails|security|apps|activity|services|admin|admin/users|developers)$#', $path)) http_response_code(404);
 echo $html;

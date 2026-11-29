@@ -9,13 +9,14 @@
 declare(strict_types=1);
 
 const APP_NAME = 'SavAccount';
-const SCHEMA_VERSION = 4;  // 2: services created by the users (owner, verified, blocked); 3: passkeys; 4: profile pictures
+const SCHEMA_VERSION = 5;  // 2: services created by the users (owner, verified, blocked); 3: passkeys; 4: profile pictures; 5: sign-in with a QR code
 const PASSWORD_MIN = 10;
 const PASSWORD_MAX = 128;
 const MAX_EMAILS = 10;             // addresses per account
 const CODE_MINUTES = 15;           // email codes and links
 const CODE_ATTEMPTS = 5;           // wrong codes before the challenge dies
 const SUDO_MINUTES = 10;           // how long a password confirmation lasts
+const QR_SECONDS = 180;            // a QR code to sign in on a new device
 const SESSION_DAYS = 30;           // "keep me signed in"
 const SESSION_HOURS = 12;          // otherwise
 const PENDING_HOURS = 48;          // accounts never confirmed are deleted after this
@@ -105,7 +106,7 @@ function db(): PDO
     if ($v < SCHEMA_VERSION) {
         require_once __DIR__ . '/schema.php';
         // a schema.php older than this file (still uploading) must not mark the database as upgraded
-        if (!function_exists('migrate_v4')) throw new RuntimeException('schema.php is older than bootstrap.php');
+        if (!function_exists('migrate_v5')) throw new RuntimeException('schema.php is older than bootstrap.php');
         install_schema($pdo, $c['prefix']);
     }
     return $pdo;
@@ -450,14 +451,14 @@ function set_session_cookie(string $token, int $life): void
     setcookie(cookie_name(), $token, ['expires' => $life < 0 ? 1 : ($life > 0 ? time() + $life : 0), 'path' => '/', 'secure' => !is_local_site(), 'httponly' => true, 'samesite' => 'Lax']);
 }
 
-/** Creates the session and its HttpOnly cookie. */
-function create_session(int $userId, array $amr, bool $remember): array
+/** Creates the session and its HttpOnly cookie. $sudo: the password was just typed, sensitive actions are open for a few minutes. */
+function create_session(int $userId, array $amr, bool $remember, bool $sudo = true): array
 {
     $token = new_token();
     $csrf = new_token();
     $life = $remember ? SESSION_DAYS * 86400 : SESSION_HOURS * 3600;
     q('INSERT INTO ' . t('sessions') . ' (token_hash, user_id, csrf, device, ip, amr, remember, auth_time, sudo_until, created_at, last_seen_at, expires_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
-        [token_hash($token), $userId, $csrf, device_label(), ip_short(), implode(' ', $amr), $remember ? 1 : 0, now_utc(), now_utc(SUDO_MINUTES * 60), now_utc(), now_utc(), now_utc($life)]);
+        [token_hash($token), $userId, $csrf, device_label(), ip_short(), implode(' ', $amr), $remember ? 1 : 0, now_utc(), $sudo ? now_utc(SUDO_MINUTES * 60) : null, now_utc(), now_utc(), now_utc($life)]);
     set_session_cookie($token, $remember ? $life : 0);
     q('UPDATE ' . t('users') . ' SET last_login_at = ? WHERE id = ?', [now_utc(), $userId]);
     $GLOBALS['sva_session'] = null;

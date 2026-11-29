@@ -33,6 +33,9 @@ The database is shared with saveriomorelli.com (tables `sva_`).
 - Email codes: 6 digits, 15 minutes, 5 attempts, counted before they are compared. Links do nothing until confirmed.
 - The answers do not tell whether an address has an account. Sensitive actions ask for the password (and second step) again.
 - OpenID Connect: code flow only, PKCE S256 for everyone, exact redirect addresses, rotating refresh tokens with reuse detection, pairwise identifiers, consent always asked.
+- Sign-in with a QR code: the new device keeps the secret of the request, the QR code (or its 8-character short code)
+  only lets a device already signed in approve it, after seeing which device asks. 3 minutes, single use; the second step
+  is still asked on the new device, and the session starts without the "password just confirmed" window (amr `swk`).
 - Administrators must have two-step verification on.
 
 Rotating the signing key: set `retired_at = UTC_TIMESTAMP()` on its row in `sva_signing_keys`; a new one is made at the next sign-in.

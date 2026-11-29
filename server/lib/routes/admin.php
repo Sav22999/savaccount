@@ -23,9 +23,9 @@ return [
         $u = user_row((int)(body()['id'] ?? 0));
         if (!$u) fail('not_found', 404);
         log_event((int)$s['user_id'], 'admin_user_viewed', '#' . $u['id']);
-        ok(['user' => ['id' => (int)$u['id'], 'name' => $u['first_name'] . ' ' . $u['last_name']],
-            'events' => array_map(fn($r) => ['kind' => $r['kind'], 'detail' => $r['detail'], 'device' => $r['device'], 'ip' => $r['ip'], 'at' => iso($r['created_at'])],
-                all('SELECT * FROM ' . t('events') . ' WHERE user_id = ? ORDER BY id DESC LIMIT 100', [$u['id']]))]);
+        // No top-level 'user' key: the client's api() reads that as the signed-in account (setMe).
+        ok(['events' => array_map(fn($r) => ['kind' => $r['kind'], 'detail' => $r['detail'], 'device' => $r['device'], 'ip' => $r['ip'], 'at' => iso($r['created_at'])],
+            all('SELECT * FROM ' . t('events') . ' WHERE user_id = ? ORDER BY id DESC LIMIT 100', [$u['id']]))]);
     },
 
     'admin.user.status' => function () use ($writer) {

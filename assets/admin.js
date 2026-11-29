@@ -1,7 +1,7 @@
 // SavAccount — administrators: the services and their data, the users.
 import { t } from './i18n.js';
 import { html, render, $, $$, api, state, toast, act, dialog, confirmBox, withSudo, sudoDialog, date, dateTime, ApiError, row } from './core.js';
-import { head, card } from './account.js';
+import { head, card, eventTimeline } from './account.js';
 import { logo } from './oauth.js';
 
 const locked = (el, title = t('nav_admin'), text = t('admin_mfa')) => render(el, html`${head(title, '')}${card('', html`<sav-empty-state icon="shield-check" heading="${t('mfa_title')}" text="${text}"><sav-button href="/security">${t('go_security')}</sav-button></sav-empty-state>`)}`);
@@ -115,7 +115,15 @@ export async function usersView(el, _, search = '') {
   render(el, html`${head(t('nav_users'), '')}<sav-search id="userSearch" live min-chars="2" debounce="350" placeholder="${t('search')}" aria-label="${t('search')}" value="${search}" empty-label=""></sav-search>
     ${card('', r.users.length ? html`<sav-list>${r.users.map((u) => row({ prefix: html`<sav-avatar slot="prefix" label="${u.name}" size="sm"></sav-avatar>`, title: html`<span class="break">${u.name}</span>`, text: `${u.email} · ${date(u.createdAt)}`,
       end: html`${u.twoStep ? html`<sav-badge appearance="soft" variant="success">2FA</sav-badge>` : ''}<sav-badge appearance="soft" variant="${{ active: 'success', pending: 'neutral', disabled: 'danger' }[u.status]}">${t('st_' + u.status)}</sav-badge>
+      ${u.status === 'pending' ? '' : html`<sav-button size="sm" appearance="ghost" variant="neutral" data-activity="${u.id}" aria-label="${t('nav_activity')}"><sav-icon slot="prefix" name="activity"></sav-icon>${t('nav_activity')}</sav-button>`}
       ${u.status === 'pending' || u.email === state.user.email ? '' : html`<sav-button size="sm" appearance="outline" variant="neutral" data-user="${u.id}">${u.status === 'active' ? t('svc_disable') : t('svc_enable')}</sav-button>`}` }))}</sav-list>` : html`<sav-empty-state icon="users" heading="${t('users_none')}"></sav-empty-state>`, { attr: 'class="flush"' })}`);
+  $$('[data-activity]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => {
+    const u = r.users.find((x) => x.id === Number(b.dataset.activity));
+    const { events } = await api('admin.user.events', { id: u.id });
+    try {
+      await dialog({ label: t('user_activity', { name: u.name }), ok: t('close'), cancel: false, wide: true, body: eventTimeline(events) });
+    } catch (e) { /* closed with the X */ }
+  })));
   $('#userSearch', el).addEventListener('sav-search', async (e) => {
     const q = String(e.detail.query || '');
     if (q === search) return;

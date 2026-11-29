@@ -223,10 +223,14 @@ export async function appsView(el) {
   });
 }
 
-const EV_ICON = { login: 'log-in', register: 'user-plus', login_failed: 'triangle-alert', app_token_reuse: 'triangle-alert', password_changed: 'lock-keyhole', password_reset: 'lock-keyhole', totp_on: 'shield-check', totp_off: 'shield-off', passkey_on: 'fingerprint-pattern', passkey_off: 'shield-off', picture: 'user-round', picture_removed: 'user-round', email2fa_on: 'shield-check', email2fa_off: 'shield-off', recovery_new: 'key-round', recovery_used: 'key-round', email_added: 'mail', email_removed: 'mail', email_primary: 'mail', app_connected: 'blocks', app_updated: 'blocks', app_revoked: 'blocks', session_revoked: 'log-out', export: 'download', profile: 'user-round' };
+const EV_ICON = { login: 'log-in', register: 'user-plus', login_failed: 'triangle-alert', app_token_reuse: 'triangle-alert', password_changed: 'lock-keyhole', password_reset: 'lock-keyhole', totp_on: 'shield-check', totp_off: 'shield-off', passkey_on: 'fingerprint-pattern', passkey_off: 'shield-off', picture: 'user-round', picture_removed: 'user-round', email2fa_on: 'shield-check', email2fa_off: 'shield-off', recovery_new: 'key-round', recovery_used: 'key-round', email_added: 'mail', email_removed: 'mail', email_primary: 'mail', app_connected: 'blocks', app_updated: 'blocks', app_revoked: 'blocks', session_revoked: 'log-out', export: 'download', profile: 'user-round', admin_user_viewed: 'eye' };
+const evTone = (k) => (/failed|reuse|_off|removed|recovery_used/.test(k) ? 'warning' : /login|register|_on|connected/.test(k) ? 'success' : 'primary');
+/** A security log drawn as a timeline; reused by the account's own activity and by the administrators' per-user view. */
+export const eventTimeline = (events) => (events.length
+  ? html`<sav-timeline label="${t('nav_activity')}">${events.map((e) => html`<sav-timeline-item time="${dateTime(e.at)}" datetime="${e.at}" heading="${has('ev_' + e.kind) ? t('ev_' + e.kind) : e.kind}" icon="${EV_ICON[e.kind] || 'server'}" variant="${evTone(e.kind)}">${e.detail ? `${e.detail} · ` : ''}${e.device} · ${e.ip}</sav-timeline-item>`)}</sav-timeline>`
+  : html`<sav-empty-state icon="activity" heading="${t('activity_none')}"></sav-empty-state>`);
 
 export async function activityView(el) {
   const { events } = await api('events.list');
-  const tone = (k) => (/failed|reuse|_off|removed|recovery_used/.test(k) ? 'warning' : /login|register|_on|connected/.test(k) ? 'success' : 'primary');
-  render(el, html`${head(t('nav_activity'), t('activity_text'))}${card('', events.length ? html`<sav-timeline label="${t('nav_activity')}">${events.map((e) => html`<sav-timeline-item time="${dateTime(e.at)}" datetime="${e.at}" heading="${has('ev_' + e.kind) ? t('ev_' + e.kind) : e.kind}" icon="${EV_ICON[e.kind] || 'server'}" variant="${tone(e.kind)}">${e.detail ? `${e.detail} · ` : ''}${e.device} · ${e.ip}</sav-timeline-item>`)}</sav-timeline>` : html`<sav-empty-state icon="activity" heading="${t('activity_none')}"></sav-empty-state>`)}`);
+  render(el, html`${head(t('nav_activity'), t('activity_text'))}${card('', eventTimeline(events))}`);
 }

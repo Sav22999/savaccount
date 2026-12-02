@@ -73,8 +73,9 @@ $noscript = '<noscript><main>' . $body . '<nav><ul>' . implode('', array_map(fn(
     . '<p>' . $h($L('SavAccount ha bisogno di JavaScript per accedere e gestire l’account.', 'SavAccount needs JavaScript to sign in and manage the account.')) . '</p></main></noscript>';
 
 $html = (string)file_get_contents(__DIR__ . '/index.html');
-$html = preg_replace('#<title>.*?</title>\s*<meta name="description" content="[^"]*">#s', $head, $html, 1);
-$html = preg_replace('#<noscript>.*?</noscript>#s', $noscript, $html, 1);
+// callbacks, not replacement strings: the address is in $head, and a "$0" or "\1" in it must stay text
+$html = preg_replace_callback('#<title>.*?</title>\s*<meta name="description" content="[^"]*">#s', fn() => $head, $html, 1);
+$html = preg_replace_callback('#<noscript>.*?</noscript>#s', fn() => $noscript, $html, 1);
 $html = preg_replace('#<html lang="[a-z]+"#', '<html lang="' . ($it ? 'it' : 'en') . '"', $html, 1);
 
 // the security headers are the ones of index.html (.htaccess: FilesMatch for .html and page.php)

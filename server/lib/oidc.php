@@ -214,7 +214,20 @@ function authz_status(array $req, ?array $s, int $grace): string
     }
     $g = grant_row($s, $req['client']);
     if (!$g || array_diff($req['required'], explode(' ', $g['scopes'])) || in_array('consent', $req['prompt'], true)) return 'consent';
+    // a native app (public, with an app scheme or a loopback port) is never approved without asking: another app on the device
+    // can claim the same address and, with PKCE of its own and no secret to show, get the tokens in silence (RFC 8252, 8.6).
+    // An https address belongs to its site; a confidential service needs its secret to use the code.
+    if ($req['client']['type'] === 'public' && redirect_target($req['redirect_uri'])['kind'] !== 'web') return 'consent';
     return 'ready';
+}
+
+/** Where the person goes back after the consent: a site (its host), an app (its scheme) or a program on this device. */
+function redirect_target(string $uri): array
+{
+    $scheme = strtolower((string)parse_url($uri, PHP_URL_SCHEME));
+    if ($scheme === 'https') return ['kind' => 'web', 'name' => strtolower((string)parse_url($uri, PHP_URL_HOST))];
+    if ($scheme === 'http') return ['kind' => 'device', 'name' => '']; // loopback: the only http addresses allowed
+    return ['kind' => 'app', 'name' => $scheme];
 }
 
 function grant_row(array $s, array $client): ?array

@@ -45,9 +45,13 @@ export async function authorizeView(el) {
   const c = r.client, need = r.scopes.filter((s) => s.required && s.scope !== 'openid'), opt = r.scopes.filter((s) => !s.required);
   const value = (s) => ({ profile: r.preview.name, email: '', birthdate: r.preview.birthdate || t('no_birthdate') }[s] || '');
   const gets = (icon, title, text = '') => row({ icon, title, text });
+  // where the answer goes: the site, the app or the program on this device (the name of a service is chosen by its owner)
+  const to = r.redirect || {};
+  const back = to.kind === 'web' ? row({ icon: 'globe', title: t('consent_back_web', { host: to.name }) })
+    : row({ icon: to.kind === 'app' ? 'smartphone' : 'monitor', title: to.kind === 'app' ? t('consent_back_app', { app: to.name }) : t('consent_back_device') });
   render(el, frame(t('consent_title', { name: c.name }), c.description, html`
     ${c.verified ? '' : html`<sav-alert variant="warning" heading="${t('unverified')}">${t('unverified_consent', { name: c.name })}</sav-alert>`}
-    <sav-list appearance="plain" class="who">${row({ icon: 'user-round', title: t('consent_as', { email: state.user.email }), end: link(t('switch_account'), 'data-switch') })}</sav-list>
+    <sav-list appearance="plain" class="who">${row({ icon: 'user-round', title: t('consent_as', { email: state.user.email }), end: link(t('switch_account'), 'data-switch') })}${back}</sav-list>
     <form class="stack">
       <div><sav-label appearance="soft">${t('consent_gets')}</sav-label><sav-list appearance="plain" class="points">${gets('check', t('scope_openid'))}${need.map((s) => gets('check', t('scope_' + s.scope), value(s.scope)))}</sav-list></div>
       ${opt.length ? html`<div class="stack tight"><div><sav-label appearance="soft" variant="neutral">${t('consent_optional')}</sav-label></div>${opt.map((s) => html`<sav-switch data-scope="${s.scope}" ${s.granted ? html`checked` : ''}>${t('scope_' + s.scope)}</sav-switch>`)}</div>` : ''}

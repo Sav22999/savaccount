@@ -15,7 +15,8 @@ return [
         if (in_array('none', $req['prompt'], true) && $status !== 'ready') {
             authz_error($req, $status === 'consent' ? 'consent_required' : ($status === 'mfa_setup' ? 'interaction_required' : 'login_required'));
         }
-        $out = ['status' => $status, 'client' => public_client($req['client']), 'loginHint' => $req['login_hint']];
+        // 'redirect': where the person goes back afterwards (a site, an app or a program on this device), shown on the consent
+        $out = ['status' => $status, 'client' => public_client($req['client']), 'loginHint' => $req['login_hint'], 'redirect' => redirect_target($req['redirect_uri'])];
         if ($s && in_array($status, ['consent', 'ready'], true)) {
             $g = grant_row($s, $req['client']);
             $had = $g ? explode(' ', $g['scopes']) : [];

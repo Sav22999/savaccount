@@ -30,7 +30,7 @@ export function loginView(el, { done, client, hint = '' }) {
         <sav-button type="button" block appearance="outline" variant="neutral" data-qr><sav-icon slot="prefix" name="qr-code"></sav-icon>${t('qr_login')}</sav-button>`,
     html`<span class="muted">${t('no_account')}</span><sav-button appearance="soft" href="/register" data-keep>${t('register')}</sav-button>`));
     $('[data-keep]', el)?.addEventListener('click', keep);
-    $('[data-qr]', el).addEventListener('click', (e) => act(e.currentTarget, () => qr(!!$('[name="remember"]', el)?.checked)));
+    $('[data-qr]', el).addEventListener('click', (e) => act(e.currentTarget, () => qr()));
     onSubmit($('form', el), async (d) => {
       const r = await api('auth.login', d);
       if (r.mfa) return second(r.mfa, mfaMethods(r.mfa)[0]);
@@ -47,10 +47,11 @@ export function loginView(el, { done, client, hint = '' }) {
   };
   /**
    * Signing in with a QR code: a device already signed in scans it (or types the short code) and approves; this page asks
-   * every two seconds. The second step of the account is still asked here.
+   * every two seconds. The second step of the account is still asked here. How long the session lasts is chosen on the device
+   * that approves.
    */
-  const qr = async (remember) => {
-    const r = await api('auth.qr.start', { remember });
+  const qr = async () => {
+    const r = await api('auth.qr.start', {});
     const end = Date.now() + r.expiresIn * 1000;
     const code = `${r.code.slice(0, 4)}-${r.code.slice(4)}`;
     render(el, frame(t('qr_title'), t('qr_text'), html`<div class="qr qr-login"></div>
@@ -71,7 +72,7 @@ export function loginView(el, { done, client, hint = '' }) {
       render(el, frame(t('qr_title'), '', html`<sav-alert variant="warning">${text}</sav-alert>
         <sav-button block size="lg" data-again><sav-icon slot="prefix" name="refresh-cw"></sav-icon>${t('qr_again')}</sav-button>${link(t('back'), 'data-back')}`));
       $('[data-back]', el).addEventListener('click', start);
-      $('[data-again]', el).addEventListener('click', (e) => act(e.currentTarget, () => qr(remember)));
+      $('[data-again]', el).addEventListener('click', (e) => act(e.currentTarget, () => qr()));
     };
     const poll = async () => {
       if (!alive()) return;
@@ -94,7 +95,9 @@ export function loginView(el, { done, client, hint = '' }) {
 
 /**
  * /qr#t=… (the address in the QR code) or /qr with the short code: on a device already signed in, approve a new one.
- * It shows which device is asking and the code it shows, so the person can check it is the one in front of them.
+ * It shows which device is asking and the code it shows, so the person can check it is the one in front of them. Without a
+ * second step on the account the password is asked here (a link to this page can come from anyone), and here the person
+ * chooses whether the new device stays signed in for 30 days.
  */
 export async function qrApproveView(el, { token }) {
   if (!state.user) {
@@ -106,9 +109,16 @@ export async function qrApproveView(el, { token }) {
       <sav-list>${row({ icon: /iPhone|iPad|Android/.test(info.device) ? 'smartphone' : 'monitor', title: info.device || t('qr_device'), text: `${info.ip} · ${dateTime(info.at)}` })}</sav-list>
       <p class="muted small qr-or">${t('qr_match')}</p><sav-code class="qr-code">${info.code.slice(0, 4)}-${info.code.slice(4)}</sav-code>
       <sav-alert variant="warning">${t('qr_warning')}</sav-alert>
-      <div class="actions"><sav-button appearance="outline" variant="neutral" data-deny>${t('qr_deny')}</sav-button><sav-button data-approve><sav-icon slot="prefix" name="check"></sav-icon>${t('qr_approve')}</sav-button></div>`));
+      <form class="stack">
+        ${info.password ? html`<sav-input name="password" type="password" password-toggle label="${t('password')}" help="${t('qr_password_help')}" required autocomplete="current-password" maxlength="128"></sav-input>` : ''}
+        <sav-checkbox name="remember">${t('qr_remember')}</sav-checkbox>
+        <div class="actions"><sav-button type="button" appearance="outline" variant="neutral" data-deny>${t('qr_deny')}</sav-button><sav-button type="submit"><sav-icon slot="prefix" name="check"></sav-icon>${t('qr_approve')}</sav-button></div>
+      </form>`));
     const finish = (title, text) => render(el, frame(title, text, html`<sav-button href="/security" block appearance="soft">${t('nav_security')}</sav-button>`));
-    $('[data-approve]', el).addEventListener('click', (e) => act(e.currentTarget, async () => { await api('auth.qr.approve', ref); finish(t('qr_done_title'), t('qr_done_text')); }));
+    onSubmit($('form', el), async (d) => {
+      await api('auth.qr.approve', { ...ref, remember: !!d.remember, ...(info.password ? { password: d.password } : {}) });
+      finish(t('qr_done_title'), t('qr_done_text'));
+    });
     $('[data-deny]', el).addEventListener('click', (e) => act(e.currentTarget, async () => { await api('auth.qr.deny', ref); finish(t('qr_refused_title'), t('qr_refused_text')); }));
   };
   if (token) return ask({ token }, await api('auth.qr.info', { token }));

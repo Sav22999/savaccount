@@ -255,28 +255,39 @@ check('remember lasts 30 days', stripos($phone->headers['set-cookie'], 'max-age=
 
 // ---------- sign-in with a QR code (Ada has no second step yet; $phone is signed in)
 $tv = new Browser('203.0.113.5', 'Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0');
-$q = $tv->call('auth.qr.start', ['remember' => true]);
+$q = $tv->call('auth.qr.start', ['remember' => true]); // ignored: the approving device decides
 check('QR request', strlen($q['challenge'] ?? '') === 43 && preg_match('~/qr#t=([A-Za-z0-9_-]{43})$~', $q['url'] ?? '', $m) && preg_match('/^[A-HJ-NP-Z2-9]{8}$/', $q['code'] ?? ''), $q);
 $scan = $m[1] ?? '';
 check('QR waits', ($tv->call('auth.qr.poll', ['challenge' => $q['challenge']])['status'] ?? '') === 'waiting' && $tv->token === '');
 check('QR needs a signed-in device', (new Browser('203.0.113.6'))->call('auth.qr.info', ['token' => $scan])['http'] === 401);
 $info = $phone->call('auth.qr.info', ['token' => $scan]);
 check('QR info: who asks, and the same code', $info['device'] === 'Firefox · Linux' && $info['ip'] === '203.0.113.x' && $info['code'] === $q['code'], $info);
+check('QR info: without a second step the password will be asked', ($info['password'] ?? null) === true, $info);
 check('QR info by the short code', $phone->call('auth.qr.info', ['code' => strtolower(substr($q['code'], 0, 4) . '-' . substr($q['code'], 4))])['code'] === $q['code']);
 check('QR: a wrong short code', $phone->call('auth.qr.info', ['code' => 'AAAAAAAA'])['error'] === 'qr_expired');
 check('QR: the secret of the new device is not the scan token', $phone->call('auth.qr.info', ['token' => $q['challenge']])['error'] === 'qr_expired');
 check('QR approve needs CSRF', $phone->call('auth.qr.approve', ['token' => $scan], ['nocsrf' => true])['error'] === 'csrf');
-check('QR approve', $phone->call('auth.qr.approve', ['token' => $scan])['ok'] === true);
+// a link to /qr can come from anyone: without a second step, approving takes the password
+check('QR approve without the password', $phone->call('auth.qr.approve', ['token' => $scan])['error'] === 'password_wrong');
+check('QR approve with a wrong password', $phone->call('auth.qr.approve', ['token' => $scan, 'password' => 'not-the-password'])['error'] === 'password_wrong');
+check('QR still waiting after a wrong password', ($tv->call('auth.qr.poll', ['challenge' => $q['challenge']])['status'] ?? '') === 'waiting');
+check('QR approve', $phone->call('auth.qr.approve', ['token' => $scan, 'password' => $pw, 'remember' => true])['ok'] === true);
 check('QR approved once', $phone->call('auth.qr.approve', ['code' => $q['code']])['error'] === 'qr_expired');
 $r = $tv->call('auth.qr.poll', ['challenge' => $q['challenge']]);
+$qrCookie = $tv->headers['set-cookie'] ?? '';
 check('QR signs in', ($r['user']['email'] ?? '') === 'ada@example.test' && $tv->token !== '' && $r['sudo'] === false, $r);
 check('QR session is not a password confirmation', $tv->call('password.change', ['password' => 'Another-long-password-9'])['error'] === 'sudo_required');
-check('QR session remembered', stripos($tv->headers['set-cookie'] ?? '', 'max-age=2592000') > 0 || $tv->call('auth.me')['user'] !== null);
+check('QR session remembered (chosen by the approving device)', stripos($qrCookie, 'max-age=2592000') > 0, $qrCookie);
 check('QR request used up', $tv->call('auth.qr.poll', ['challenge' => $q['challenge']])['http'] === 410);
 check('QR amr', one('SELECT amr FROM ' . t('sessions') . ' WHERE token_hash = ?', [token_hash($tv->token)])['amr'] === 'swk');
 $q2 = (new Browser('203.0.113.7'))->call('auth.qr.start', []);
 $tv2 = new Browser('203.0.113.7');
 check('QR refuse', $phone->call('auth.qr.deny', ['code' => $q2['code']])['ok'] === true && $tv2->call('auth.qr.poll', ['challenge' => $q2['challenge']])['error'] === 'qr_denied');
+$tv4 = new Browser('203.0.113.9');
+$q4 = $tv4->call('auth.qr.start', ['remember' => true]);
+$phone->call('auth.qr.approve', ['code' => $q4['code'], 'password' => $pw]);
+$r = $tv4->call('auth.qr.poll', ['challenge' => $q4['challenge']]);
+check('QR: the asking device cannot choose 30 days', isset($r['user']) && $tv4->token !== '' && stripos($tv4->headers['set-cookie'] ?? '', 'max-age') === false, $tv4->headers['set-cookie'] ?? $r);
 $q3 = $tv2->call('auth.qr.start', []);
 q('UPDATE ' . t('challenges') . ' SET expires_at = ? WHERE token_hash = ?', [now_utc(-1), token_hash($q3['challenge'])]);
 check('QR expires', $phone->call('auth.qr.info', ['code' => $q3['code']])['error'] === 'qr_expired' && $tv2->call('auth.qr.poll', ['challenge' => $q3['challenge']])['http'] === 410);
@@ -351,6 +362,7 @@ check('recovery code works once', $y->call('auth.mfa', ['challenge' => $r['mfa']
 // a QR code does not skip the second step
 $tv = new Browser('203.0.113.8');
 $q = $tv->call('auth.qr.start', []);
+check('QR with a second step: no password on the approving device', ($b->call('auth.qr.info', ['code' => $q['code']])['password'] ?? null) === false);
 $b->call('auth.qr.approve', ['code' => $q['code']]);
 $r = $tv->call('auth.qr.poll', ['challenge' => $q['challenge']]);
 check('QR asks the second step', ($r['mfa']['methods'] ?? null) === ['totp', 'recovery'] && $tv->token === '', $r);
@@ -533,6 +545,7 @@ $approve = function (Browser $b, array $req, array $scopes) use ($au): string {
 $code = $approve($carl, $q, ['offline_access']); // the birth date is not shared
 check('code issued', strlen($code) === 43);
 check('second time: ready, nothing to ask', $au($carl)['status'] === 'ready');
+check('the consent says where the answer goes', ($r['redirect'] ?? null) === ['kind' => 'web', 'name' => 'demo.example'], $r['redirect'] ?? $r);
 
 // ---------- tokens
 $basic = 'Basic ' . base64_encode("$cid:$sec");
@@ -587,6 +600,13 @@ check('loopback with another path', $au($carl, ['redirect_uri' => 'http://127.0.
 $code = $approve($carl, $qp, []);
 $tp = $tok(['code' => $code, 'redirect_uri' => $qp['redirect_uri'], 'client_id' => $qp['client_id']] + $ex, null);
 check('public exchange with PKCE only', isset($tp['access_token']), $tp);
+// another app on the device could use the same address: a native app always shows the consent (RFC 8252, 8.6)
+$r = $au($carl, $qp);
+check('a native app on loopback asks every time', $r['status'] === 'consent' && ($r['redirect'] ?? null) === ['kind' => 'device', 'name' => ''], $r);
+check('a native app: approving needs the choice of the page', $carl->call('oauth.approve', ['request' => $qp + $q])['error'] === 'reauth');
+check('a native app with prompt=none', strpos($au($carl, ['prompt' => 'none'] + $qp)['url'] ?? '', 'error=consent_required') > 0);
+$r = $au($carl, ['redirect_uri' => 'com.example.app:/cb'] + $qp);
+check('a native app with its scheme asks every time', $r['status'] === 'consent' && ($r['redirect'] ?? null) === ['kind' => 'app', 'name' => 'com.example.app'], $r);
 $pc = json_decode($dec(explode('.', $tp['id_token'])[1]), true);
 check('pairwise identifiers differ', $pc['sub'] !== $claims['sub']);
 

@@ -177,7 +177,8 @@ return [
         rate_limit('qr', ip_subject(), 30, 60);
         $scan = new_token();
         $code = qr_code_for($scan);
-        $c = new_challenge('qr', null, null, ['state' => 'waiting', 'remember' => !empty(body()['remember']), 'device' => device_label(), 'ip' => ip_short()]);
+        // how long the session lasts is decided by the device that approves (auth.qr.approve), not by the one asking
+        $c = new_challenge('qr', null, null, ['state' => 'waiting', 'remember' => false, 'device' => device_label(), 'ip' => ip_short()]);
         q('UPDATE ' . t('challenges') . ' SET link_hash = ?, code_hash = ?, expires_at = ? WHERE id = ?', [token_hash($scan), qr_code_hash($code), now_utc(QR_SECONDS), $c['row']['id']]);
         ok(['challenge' => $c['token'], 'url' => cfg('site') . '/qr#t=' . $scan, 'code' => $code, 'expiresIn' => QR_SECONDS]);
     },
@@ -202,13 +203,21 @@ return [
         $c = qr_request($s);
         $token = body()['token'] ?? null;
         ok(['device' => (string)($c['data']['device'] ?? ''), 'ip' => (string)($c['data']['ip'] ?? ''), 'at' => iso($c['created_at']),
-            'code' => is_string($token) ? qr_code_for($token) : qr_code_clean(s('code', 20))]);
+            'code' => is_string($token) ? qr_code_for($token) : qr_code_clean(s('code', 20)),
+            'password' => !has_2fa($s['user'])]); // the approval will ask for it (see auth.qr.approve)
     },
 
+    /** Approves: with the password when the account has no second step; `remember` says whether the new session lasts 30 days. */
     'auth.qr.approve' => function () {
         $s = writer();
         $c = qr_request($s);
-        qr_answer($c, (int)$s['user_id'], 'approved');
+        if (!has_2fa($s['user'])) {
+            // a link to this page can come from anyone: without a second step on the new device, the password is the only check
+            rate_limit('sudo', 'user:' . $s['user_id'], 8, 15);
+            if (!check_password($s['user']['password_hash'], raw('password'))) fail('password_wrong', 422);
+            rate_clear('sudo', 'user:' . $s['user_id']);
+        }
+        qr_answer($c, (int)$s['user_id'], 'approved', ['remember' => !empty(body()['remember'])]);
         log_event((int)$s['user_id'], 'qr_approved', (string)($c['data']['device'] ?? ''));
         ok();
     },

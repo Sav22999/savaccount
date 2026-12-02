@@ -32,10 +32,15 @@ The database is shared with saveriomorelli.com (tables `sva_`).
 - Sessions, links, codes, OAuth tokens and client secrets are stored only as hashes. Authenticator secrets and the RSA signing key are encrypted (AES-256-GCM).
 - Email codes: 6 digits, 15 minutes, 5 attempts, counted before they are compared. Links do nothing until confirmed.
 - The answers do not tell whether an address has an account. Sensitive actions ask for the password (and second step) again.
-- OpenID Connect: code flow only, PKCE S256 for everyone, exact redirect addresses, rotating refresh tokens with reuse detection, pairwise identifiers, consent always asked.
+- OpenID Connect: code flow only, PKCE S256 for everyone, exact redirect addresses, rotating refresh tokens with reuse detection, pairwise identifiers.
+  Consent the first time (and whenever the scopes grow); after that https services and confidential ones go straight back,
+  while public native apps (app scheme or loopback) always show it, since another app on the device could use the same
+  address (RFC 8252, 8.6). The consent page says where the person goes back: the site, the app or a program on the device.
 - Sign-in with a QR code: the new device keeps the secret of the request, the QR code (or its 8-character short code)
   only lets a device already signed in approve it, after seeing which device asks. 3 minutes, single use; the second step
   is still asked on the new device, and the session starts without the "password just confirmed" window (amr `swk`).
+  A link to `/qr` can come from anyone, so an account without a second step approves only with its password; the approving
+  device, not the asking one, decides whether the new session lasts 30 days.
 - Administrators must have two-step verification on.
 
 Rotating the signing key: set `retired_at = UTC_TIMESTAMP()` on its row in `sva_signing_keys`; a new one is made at the next sign-in.

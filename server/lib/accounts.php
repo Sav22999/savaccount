@@ -257,6 +257,9 @@ function sudo_on(array $s, bool $mfa): void
 // opens the address (or types the code), sees which device is asking and approves it: the account is written on the
 // request. The new device, which asks every few seconds, then gets its session, or the second step first when the
 // account has one: the QR code replaces the password, never the second step.
+// A link to /qr#t=… can be sent by anyone, and the code always "matches" because it comes from the same token: so an
+// account without a second step approves only with its password (nothing else would be asked on the new device), and it is
+// the device that approves, not the one asking, that decides whether the new session lasts 30 days.
 
 const QR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no I, O, 0, 1: they look alike
 
@@ -304,10 +307,10 @@ function qr_request(array $s): array
     return $c;
 }
 
-/** Writes the answer on a request still waiting: of two answers at the same time only one counts. */
-function qr_answer(array $c, ?int $userId, string $state): void
+/** Writes the answer on a request still waiting: of two answers at the same time only one counts. $more: other data to keep. */
+function qr_answer(array $c, ?int $userId, string $state, array $more = []): void
 {
-    $data = json_encode(['state' => $state] + $c['data']);
+    $data = json_encode(['state' => $state] + $more + $c['data']);
     $n = q('UPDATE ' . t('challenges') . " SET user_id = ?, data = ?, link_hash = NULL, code_hash = NULL WHERE id = ? AND user_id IS NULL AND link_hash IS NOT NULL AND expires_at > ?",
         [$userId, $data, $c['id'], now_utc()])->rowCount();
     if ($n !== 1) fail('qr_expired', 410);

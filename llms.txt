@@ -6,7 +6,7 @@ For people:
 
 - One account for many services: each service only gets the data you approve (identifier, profile, a confirmed email address, date of birth), and you can change your mind at any time.
 - Two-step verification with a passkey (fingerprint, face or device PIN), an authenticator app or an email code, plus recovery codes.
-- Sign-in with a QR code: a device already signed in approves a new one (two-step verification is still asked there).
+- Sign-in with a QR code: a device already signed in approves a new one (two-step verification is still asked there; without it, approving needs the password).
 - Many email addresses on one account, always verified; you pick which one each service gets.
 - No tracking: each service knows you by a different identifier (pairwise), so services cannot match your data.
 - Download all your data or delete the account at any time. Passwords are stored with Argon2id; codes, sessions and tokens only as hashes.
@@ -15,7 +15,7 @@ For developers:
 
 - Standard OpenID Connect provider. Discovery: https://www.savaccount.eu/.well-known/openid-configuration
 - Authorization endpoint: https://www.savaccount.eu/authorize; token: https://www.savaccount.eu/oauth/token; userinfo: https://www.savaccount.eu/oauth/userinfo; revocation: https://www.savaccount.eu/oauth/revoke; JWKS: https://www.savaccount.eu/oauth/jwks; sign-out: https://www.savaccount.eu/logout
-- Authorization code flow only, with PKCE S256 required for every client (public clients with no secret too), exact redirect addresses, rotating refresh tokens with reuse detection, RS256 ID tokens, consent always asked.
+- Authorization code flow only, with PKCE S256 required for every client (public clients with no secret too), exact redirect addresses, rotating refresh tokens with reuse detection, RS256 ID tokens. Consent is asked the first time and when the scopes grow; public native apps (app scheme or loopback redirect) see it every time, and with prompt=none they get consent_required.
 - Scopes: openid (an identifier only for this service), profile (first name, last name, display name, picture, language), email (a confirmed address), birthdate, offline_access (refresh tokens).
 - Recognise people by `sub`, never by email.
 - Register a service (up to 5 per account, two-step verification required) in the panel at https://www.savaccount.eu/services to get a client_id (and a client_secret for confidential clients). New services show a "Not verified" notice until an administrator checks them.

@@ -3,6 +3,13 @@
 
 export const CHANGES = [
   {
+    version: '1.4.1', date: '2026-12-02', changes: [
+      ['better', 'Accesso con codice QR: se il tuo account non ha la verifica in due passaggi, per approvare un nuovo dispositivo serve la password, così un link mandato da qualcun altro non basta. È chi approva a scegliere se il nuovo dispositivo resta connesso per 30 giorni.', 'Sign-in with a QR code: if your account has no two-step verification, approving a new device needs your password, so a link sent by someone else is not enough. The device that approves chooses whether the new one stays signed in for 30 days.'],
+      ['better', 'Le app per telefono e computer (indirizzo di ritorno dell’app o di questo dispositivo) chiedono il consenso ogni volta: un’altra app sullo stesso dispositivo non può farsi dare l’accesso in silenzio. La pagina del consenso dice anche dove tornerai: il sito, l’app o un programma di questo dispositivo.', 'Phone and desktop apps (a return address of the app or of this device) ask for consent every time: another app on the same device cannot get access in silence. The consent page also says where you go back: the site, the app or a program on this device.'],
+      ['fix', 'Un indirizzo con “$0” non può più cambiare il testo nascosto della pagina letto dai motori di ricerca.', 'An address with “$0” can no longer change the hidden text of the page read by search engines.'],
+    ],
+  },
+  {
     version: '1.4.0', date: '2026-11-29', changes: [
       ['new', 'Accesso con codice QR: su un nuovo dispositivo inquadri il codice con un dispositivo su cui hai già effettuato l’accesso (o ne inserisci il codice breve) e confermi lì, senza scrivere email e password. Se la verifica in due passaggi è attiva, il nuovo dispositivo la chiede comunque.', 'Sign-in with a QR code: on a new device you scan the code with a device where you are already signed in (or enter its short code) and confirm there, without typing email and password. If two-step verification is on, the new device still asks for it.'],
       ['better', 'Chi approva vede dispositivo, indirizzo approssimativo e il codice che deve comparire sul nuovo schermo; il codice dura 3 minuti e vale una volta sola.', 'Whoever approves sees the device, the approximate address and the code the new screen must show; the code lasts 3 minutes and works only once.'],

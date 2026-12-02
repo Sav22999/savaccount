@@ -25,6 +25,8 @@ return [
                 'scopes' => array_map(fn($x) => ['scope' => $x, 'required' => in_array($x, $req['required'], true), 'granted' => in_array($x, $had, true)], $req['scopes']),
                 'emails' => array_map(fn($e) => ['id' => (int)$e['id'], 'email' => $e['email']], verified_emails($u['id'])),
                 'emailId' => $g ? (int)grant_email($g)['id'] : (int)primary_email($u['id'])['id'],
+                // already allowed before, and with which address (null: the first time)
+                'authorized' => $g ? ['email' => grant_email($g)['email'], 'since' => iso($g['created_at'])] : null,
                 'preview' => ['name' => trim($u['first_name'] . ' ' . $u['last_name']), 'nickname' => $u['nickname'], 'birthdate' => $u['birthdate']],
             ];
         }
@@ -48,7 +50,9 @@ return [
             $all = implode(' ', scope_sort(array_merge($kept, $now)));
             q('INSERT INTO ' . t('grants') . ' (user_id, client_id, scopes, email_id, created_at, updated_at) VALUES (?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE scopes = VALUES(scopes), email_id = VALUES(email_id), updated_at = VALUES(updated_at)', [$uid, $req['client']['id'], $all, $emailId, now_utc(), now_utc()]);
-            log_event($uid, $g ? 'app_updated' : 'app_connected', $req['client']['name']);
+            // in the security log only what changed: with two addresses the page is shown at every sign-in
+            if (!$g) log_event($uid, 'app_connected', $req['client']['name']);
+            elseif ($g['scopes'] !== $all || (int)grant_email($g)['id'] !== $emailId) log_event($uid, 'app_updated', $req['client']['name']);
         } else {
             if ($status !== 'ready') fail('reauth', 409, ['status' => $status]);
             $now = array_intersect($req['scopes'], explode(' ', $g['scopes']));

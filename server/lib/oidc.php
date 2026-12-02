@@ -218,6 +218,9 @@ function authz_status(array $req, ?array $s, int $grace): string
     // can claim the same address and, with PKCE of its own and no secret to show, get the tokens in silence (RFC 8252, 8.6).
     // An https address belongs to its site; a confidential service needs its secret to use the code.
     if ($req['client']['type'] === 'public' && redirect_target($req['redirect_uri'])['kind'] !== 'web') return 'consent';
+    // with two or more addresses the person chooses, at every sign-in, which one the service gets (the last choice comes
+    // preselected). prompt=none has no page to ask on: the last choice is used.
+    if (in_array('email', $req['scopes'], true) && !in_array('none', $req['prompt'], true) && count(verified_emails((int)$s['user_id'])) >= 2) return 'consent';
     return 'ready';
 }
 

@@ -3,6 +3,11 @@
 
 export const CHANGES = [
   {
+    version: '1.4.2', date: '2026-12-02', changes: [
+      ['better', 'Con due o più indirizzi email, a ogni accesso a un servizio che chiede l’email scegli quale indirizzo ricevere (è già selezionato quello dell’ultima volta). La pagina dice se hai già autorizzato il servizio e con quale indirizzo, o se è la prima volta.', 'With two or more email addresses, every time you sign in to a service that asks for the email you choose which address it gets (the one of last time is already selected). The page says whether you already allowed the service and with which address, or whether it is the first time.'],
+    ],
+  },
+  {
     version: '1.4.1', date: '2026-12-02', changes: [
       ['better', 'Accesso con codice QR: se il tuo account non ha la verifica in due passaggi, per approvare un nuovo dispositivo serve la password, così un link mandato da qualcun altro non basta. È chi approva a scegliere se il nuovo dispositivo resta connesso per 30 giorni.', 'Sign-in with a QR code: if your account has no two-step verification, approving a new device needs your password, so a link sent by someone else is not enough. The device that approves chooses whether the new one stays signed in for 30 days.'],
       ['better', 'Le app per telefono e computer (indirizzo di ritorno dell’app o di questo dispositivo) chiedono il consenso ogni volta: un’altra app sullo stesso dispositivo non può farsi dare l’accesso in silenzio. La pagina del consenso dice anche dove tornerai: il sito, l’app o un programma di questo dispositivo.', 'Phone and desktop apps (a return address of the app or of this device) ask for consent every time: another app on the same device cannot get access in silence. The consent page also says where you go back: the site, the app or a program on this device.'],

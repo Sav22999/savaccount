@@ -1,6 +1,6 @@
 // SavAccount — a service asks to sign in (/authorize) or to sign out (/logout).
 import { t } from './i18n.js';
-import { html, render, $, $$, api, state, sudo, onSubmit, act, refreshMe, safeUrl, link, row, Cancelled } from './core.js';
+import { html, render, $, $$, api, state, sudo, onSubmit, act, refreshMe, safeUrl, link, row, Cancelled, date } from './core.js';
 import { loginView, frame } from './auth.js';
 
 /** The request as the service sent it; a repeated parameter becomes a list, which the API refuses. */
@@ -49,13 +49,18 @@ export async function authorizeView(el) {
   const to = r.redirect || {};
   const back = to.kind === 'web' ? row({ icon: 'globe', title: t('consent_back_web', { host: to.name }) })
     : row({ icon: to.kind === 'app' ? 'smartphone' : 'monitor', title: to.kind === 'app' ? t('consent_back_app', { app: to.name }) : t('consent_back_device') });
+  // allowed before, and with which address (with two or more addresses this page comes back at every sign-in)
+  const was = r.authorized;
+  const before = was ? row({ icon: 'badge-check', title: t('consent_authorized', { name: c.name, email: was.email }), text: was.since ? t('consent_since', { date: date(was.since) }) : '' })
+    : row({ icon: 'sparkles', title: t('consent_first', { name: c.name }) });
+  const usedHere = (e) => (was && e.email === was.email ? ` · ${t('email_used_here')}` : '');
   render(el, frame(t('consent_title', { name: c.name }), c.description, html`
     ${c.verified ? '' : html`<sav-alert variant="warning" heading="${t('unverified')}">${t('unverified_consent', { name: c.name })}</sav-alert>`}
-    <sav-list appearance="plain" class="who">${row({ icon: 'user-round', title: t('consent_as', { email: state.user.email }), end: link(t('switch_account'), 'data-switch') })}${back}</sav-list>
+    <sav-list appearance="plain" class="who">${row({ icon: 'user-round', title: t('consent_as', { email: state.user.email }), end: link(t('switch_account'), 'data-switch') })}${before}${back}</sav-list>
     <form class="stack">
       <div><sav-label appearance="soft">${t('consent_gets')}</sav-label><sav-list appearance="plain" class="points">${gets('check', t('scope_openid'))}${need.map((s) => gets('check', t('scope_' + s.scope), value(s.scope)))}</sav-list></div>
       ${opt.length ? html`<div class="stack tight"><div><sav-label appearance="soft" variant="neutral">${t('consent_optional')}</sav-label></div>${opt.map((s) => html`<sav-switch data-scope="${s.scope}" ${s.granted ? html`checked` : ''}>${t('scope_' + s.scope)}</sav-switch>`)}</div>` : ''}
-      ${r.scopes.some((s) => s.scope === 'email') ? html`<sav-select id="shareEmail" label="${t('which_email')}" value="${r.emailId}" sheet-on-mobile>${r.emails.map((e) => html`<option value="${e.id}">${e.email}</option>`)}</sav-select>` : ''}
+      ${r.scopes.some((s) => s.scope === 'email') ? html`<sav-select id="shareEmail" label="${t('which_email')}" value="${r.emailId}" sheet-on-mobile>${r.emails.map((e) => html`<option value="${e.id}">${e.email}${usedHere(e)}</option>`)}</sav-select>` : ''}
       <div class="actions"><sav-button type="button" appearance="outline" variant="neutral" data-deny>${t('deny')}</sav-button><sav-button type="submit">${t('allow')}</sav-button></div>
     </form>`, safeUrl(c.privacy) || safeUrl(c.terms) ? html`${[[c.privacy, 'its_privacy'], [c.terms, 'its_terms']].filter(([u]) => safeUrl(u)).map(([u, k]) => html`<sav-button appearance="link" variant="neutral" size="sm" href="${u}" target="_blank" rel="noopener noreferrer">${t(k)}</sav-button>`)}` : '',
   html`<div class="pair">${logo(c)}<sav-icon name="chevron-right"></sav-icon><img src="/assets/logo.svg" alt="SavAccount" width="52" height="52"></div>`));

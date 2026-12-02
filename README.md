@@ -36,6 +36,9 @@ The database is shared with saveriomorelli.com (tables `sva_`).
   Consent the first time (and whenever the scopes grow); after that https services and confidential ones go straight back,
   while public native apps (app scheme or loopback) always show it, since another app on the device could use the same
   address (RFC 8252, 8.6). The consent page says where the person goes back: the site, the app or a program on the device.
+  With two or more verified addresses and a request that asks for `email`, the consent shows at every sign-in, so the person
+  picks which address the service gets (the last choice preselected, and the page says whether the service was already
+  allowed and with which address); with `prompt=none` there is no page, so the last choice is used.
 - Sign-in with a QR code: the new device keeps the secret of the request, the QR code (or its 8-character short code)
   only lets a device already signed in approve it, after seeing which device asks. 3 minutes, single use; the second step
   is still asked on the new device, and the session starts without the "password just confirmed" window (amr `swk`).

@@ -708,6 +708,33 @@ check('sign-out address', $carl->call('oauth.logoutCheck', ['request' => ['id_to
 $forged = $h64 . '.' . b64u(json_encode(['aud' => $cid, 'iss' => cfg('site')])) . '.' . $s64;
 check('forged hint ignored', $carl->call('oauth.logoutCheck', ['request' => ['id_token_hint' => $forged, 'post_logout_redirect_uri' => 'https://demo.example/bye']])['url'] === null);
 
+// ---------- two or more addresses: the consent, with the choice of the address, at every sign-in
+$secNow = $r['secret']; // the secret made just above
+$limits();
+$eve = new Browser('192.0.2.140');
+$r = $eve->call('auth.register', ['email' => 'eve@example.test', 'firstName' => 'Eve'] + $reg);
+$eve->call('auth.verify', ['challenge' => $r['challenge'], 'code' => code_to('eve@example.test')]);
+$r = $eve->call('emails.add', ['email' => 'eve2@example.test']);
+$eve->call('emails.verify', ['challenge' => $r['challenge'], 'code' => code_to('eve2@example.test')]);
+$eve2 = (int)$r['id'];
+$eveId = (int)one('SELECT user_id FROM ' . t('emails') . " WHERE email = 'eve@example.test'")['user_id'];
+$updates = fn() => (int)q('SELECT COUNT(*) FROM ' . t('events') . " WHERE user_id = ? AND kind = 'app_updated'", [$eveId])->fetchColumn();
+$c = $au($eve);
+check('two addresses: the first time, consent and not allowed yet', $c['status'] === 'consent' && $c['authorized'] === null && count($c['emails']) === 2, $c);
+check('two addresses: allowed with the second one', strpos($eve->call('oauth.approve', ['request' => $q, 'scopes' => [], 'emailId' => $eve2])['url'] ?? '', 'code=') > 0);
+$c = $au($eve);
+check('two addresses: asked again, saying with which address', $c['status'] === 'consent' && ($c['authorized']['email'] ?? '') === 'eve2@example.test' && $c['emailId'] === $eve2 && isset($c['authorized']['since']), $c);
+$eve->call('oauth.approve', ['request' => $q, 'scopes' => [], 'emailId' => $eve2]);
+check('two addresses: the same choice again is not logged as a change', $updates() === 0);
+$r = $eve->call('oauth.approve', ['request' => $q, 'scopes' => [], 'emailId' => (int)$c['emails'][0]['id'] === $eve2 ? (int)$c['emails'][1]['id'] : (int)$c['emails'][0]['id']]);
+parse_str((string)parse_url($r['url'] ?? '', PHP_URL_QUERY), $p);
+$te = $tok(['code' => $p['code'] ?? ''] + $ex, 'Basic ' . base64_encode("$cid:$secNow"));
+check('two addresses: another choice reaches the service', (json_decode($dec(explode('.', $te['id_token'] ?? '..')[1]), true)['email'] ?? '') === 'eve@example.test', $te);
+check('two addresses: a change of address is logged', $updates() === 1);
+check('two addresses: prompt=none still signs in, with the last choice', $au($eve, ['prompt' => 'none'])['status'] === 'ready');
+check('two addresses: a service that does not ask for the email is not asked again', $au($eve, ['scope' => 'openid profile'])['status'] === 'ready');
+$eve->call('apps.revoke', ['id' => $eve->call('apps.list')['apps'][0]['id'] ?? 0]); // the checks at the end expect no grants left
+
 // ---------- services made by the users
 $limits();
 $dev = new Browser('192.0.2.120');

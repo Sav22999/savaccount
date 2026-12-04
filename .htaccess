@@ -60,4 +60,5 @@ ErrorDocument 404 /page.php
 <IfModule mod_mime.c>
   AddType application/javascript .js
   AddType image/svg+xml .svg
+  AddType image/x-icon .ico
 </IfModule>

@@ -122,8 +122,8 @@ export async function usersView(el) {
   render(el, html`${head(t('nav_users'), '')}
     <div class="filters">
       <sav-search id="userSearch" live min-chars="2" debounce="350" placeholder="${t('search')}" aria-label="${t('search')}" empty-label=""></sav-search>
-      <sav-select id="fStatus" aria-label="${t('f_status')}" value="" sheet-on-mobile>${opt('', 'f_all')}${opt('active', 'st_active')}${opt('pending', 'st_pending')}${opt('disabled', 'st_disabled')}</sav-select>
-      <sav-select id="f2fa" aria-label="${t('f_2fa')}" value="" sheet-on-mobile>${opt('', 'f_all')}${opt('1', 'f_2fa_on')}${opt('0', 'f_2fa_off')}</sav-select>
+      <sav-select id="fStatus" label="${t('f_status')}" value="all" sheet-on-mobile>${opt('all', 'f_all')}${opt('active', 'st_active')}${opt('pending', 'st_pending')}${opt('disabled', 'st_disabled')}</sav-select>
+      <sav-select id="f2fa" label="${t('f_2fa')}" value="all" sheet-on-mobile>${opt('all', 'f_all')}${opt('1', 'f_2fa_on')}${opt('0', 'f_2fa_off')}</sav-select>
     </div>
     ${card('', html`<sav-list id="userList"></sav-list><div id="usersEmpty" class="users-msg" hidden><sav-empty-state icon="users" heading="${t('users_none')}"></sav-empty-state></div><div class="users-foot"><sav-spinner id="userSpin" label="${t('loading')}" hidden></sav-spinner></div><div id="userEnd"></div>`, { attr: 'class="flush"' })}`);
 

@@ -1,5 +1,5 @@
 // SavAccount — administrators: the services and their data, the users.
-import { t } from './i18n.js';
+import { t, errorText } from './i18n.js';
 import { html, render, $, $$, api, state, toast, act, dialog, confirmBox, withSudo, sudoDialog, date, dateTime, ApiError, row } from './core.js';
 import { head, card, eventTimeline } from './account.js';
 import { logo } from './oauth.js';
@@ -114,10 +114,10 @@ const userRow = (u) => row({ attr: `data-id="${u.id}"`, prefix: html`<sav-avatar
     ${u.status === 'pending' ? '' : html`<sav-button size="sm" appearance="ghost" variant="neutral" data-activity="${u.id}" aria-label="${t('nav_activity')}"><sav-icon slot="prefix" name="activity"></sav-icon>${t('nav_activity')}</sav-button>`}
     ${u.status === 'pending' || u.email === state.user.email ? '' : html`<sav-button size="sm" appearance="outline" variant="neutral" data-user="${u.id}">${u.status === 'active' ? t('svc_disable') : t('svc_enable')}</sav-button>`}` });
 
-let usersIO; // the infinite-scroll observer of the previous visit, disconnected when the view is drawn again
+let usersCleanup; // tears down the previous visit's scroll watchers before the view is drawn again
 
 export async function usersView(el) {
-  usersIO?.disconnect();
+  usersCleanup?.();
   const opt = (v, k) => html`<option value="${v}">${t(k)}</option>`;
   render(el, html`${head(t('nav_users'), '')}
     <div class="filters">
@@ -132,23 +132,44 @@ export async function usersView(el) {
   const f = { search: '', status: '', twoStep: '' };
   let cursor = 0, hasMore = true, loading = false, run = 0;
 
+  // One page. On error, stop auto-loading (hasMore=false) so the scroll watchers never retry in a loop.
   async function load(reset) {
     if (reset) { run += 1; cursor = 0; hasMore = true; loading = false; seen.clear(); listEl.innerHTML = ''; emptyEl.hidden = true; }
     if (loading || !hasMore) return;
     loading = true;
     spin.hidden = false;
-    const mine = run;
+    const mine = run, from = cursor;
     let r;
-    try { r = await api('admin.users', { search: f.search, status: f.status, twoStep: f.twoStep, cursor }); }
-    catch (e) { loading = false; spin.hidden = true; if (e instanceof ApiError && e.code === 'mfa_required') { usersIO?.disconnect(); return locked(el); } throw e; }
+    try {
+      r = await api('admin.users', { search: f.search, status: f.status, twoStep: f.twoStep, cursor });
+    } catch (e) {
+      if (mine !== run) return; // superseded; the newer request owns the state
+      loading = false;
+      spin.hidden = true;
+      hasMore = false; // do not keep retrying a failing request
+      if (e instanceof ApiError && e.code === 'mfa_required') { usersCleanup?.(); return locked(el); }
+      toast(e instanceof ApiError ? e.text : errorText('server'), 'danger');
+      return;
+    }
     if (mine !== run) return; // a newer filter replaced this request; its own call owns `loading`
-    for (const u of r.users) { if (seen.has(u.id)) continue; seen.set(u.id, u); listEl.insertAdjacentHTML('beforeend', String(userRow(u))); }
-    cursor = r.nextCursor || cursor;
-    hasMore = !!r.hasMore;
+    let added = 0;
+    for (const u of r.users) { if (seen.has(u.id)) continue; seen.set(u.id, u); listEl.insertAdjacentHTML('beforeend', String(userRow(u))); added += 1; }
+    const next = Number(r.nextCursor) || 0;
+    // Keep paging only while the cursor strictly advances and new rows arrive; otherwise stop, so the same
+    // page can never be fetched forever (which would spin requests endlessly).
+    hasMore = !!r.hasMore && added > 0 && next > 0 && (from === 0 || next < from);
+    cursor = hasMore ? next : cursor;
     loading = false;
     spin.hidden = true;
     emptyEl.hidden = listEl.children.length > 0 || hasMore;
-    if (hasMore && sentinel.getBoundingClientRect().top < innerHeight) load(false); // the page is still short: fill it
+    if (hasMore) requestAnimationFrame(maybeLoad); // the page may still be short, or the sentinel still in view
+  }
+
+  // Load the next page when the end of the list is near the viewport. Funnels the observer and the scroll
+  // listener through one guarded path, so neither can start overlapping requests.
+  function maybeLoad() {
+    if (loading || !hasMore) return;
+    if (sentinel.getBoundingClientRect().top <= innerHeight + 300) load(false);
   }
 
   const refilter = () => { f.status = $('#fStatus', el).value || ''; f.twoStep = $('#f2fa', el).value || ''; load(true); };
@@ -174,7 +195,12 @@ export async function usersView(el) {
     });
   });
 
-  usersIO = new IntersectionObserver((xs) => { if (xs.some((x) => x.isIntersecting)) load(false); }, { rootMargin: '300px' });
-  usersIO.observe(sentinel);
+  const io = new IntersectionObserver(() => maybeLoad(), { rootMargin: '300px' });
+  io.observe(sentinel);
+  const onScroll = () => maybeLoad();
+  addEventListener('scroll', onScroll, { passive: true });
+  addEventListener('resize', onScroll, { passive: true });
+  usersCleanup = () => { io.disconnect(); removeEventListener('scroll', onScroll); removeEventListener('resize', onScroll); };
+
   await load(true);
 }

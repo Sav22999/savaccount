@@ -11,21 +11,28 @@ return [
     // with a cursor (the last id seen) to ask for the next. Filters: text (name or email), status, two-step.
     'admin.users' => function () use ($reader) {
         $reader();
-        $where = ['1=1'];
-        $args = [];
+        // The filters (everything but the paging cursor): reused for the page query and for the total count.
+        $filter = ['1=1'];
+        $fargs = [];
         if (($term = s('search', 60)) !== '') {
             $like = '%' . addcslashes($term, '%_\\') . '%';
-            $where[] = '(CONCAT(u.first_name, \' \', u.last_name) LIKE ? OR EXISTS (SELECT 1 FROM ' . t('emails') . ' e WHERE e.user_id = u.id AND e.email LIKE ?))';
-            $args[] = $like;
-            $args[] = $like;
+            $filter[] = '(CONCAT(u.first_name, \' \', u.last_name) LIKE ? OR EXISTS (SELECT 1 FROM ' . t('emails') . ' e WHERE e.user_id = u.id AND e.email LIKE ?))';
+            $fargs[] = $like;
+            $fargs[] = $like;
         }
         if (in_array($status = s('status', 10), ['active', 'pending', 'disabled'], true)) {
-            $where[] = 'u.status = ?';
-            $args[] = $status;
+            $filter[] = 'u.status = ?';
+            $fargs[] = $status;
         }
         $two = s('twoStep', 1);
-        if ($two === '1') $where[] = two_step_sql();
-        elseif ($two === '0') $where[] = 'NOT ' . two_step_sql();
+        if ($two === '1') $filter[] = two_step_sql();
+        elseif ($two === '0') $filter[] = 'NOT ' . two_step_sql();
+        if (($service = (int)(body()['service'] ?? 0)) > 0) {
+            $filter[] = 'EXISTS (SELECT 1 FROM ' . t('grants') . ' g WHERE g.user_id = u.id AND g.client_id = ?)';
+            $fargs[] = $service;
+        }
+        $where = $filter;
+        $args = $fargs;
         if (($cursor = (int)(body()['cursor'] ?? 0)) > 0) {
             $where[] = 'u.id < ?';
             $args[] = $cursor;
@@ -37,7 +44,9 @@ return [
         if ($more) array_pop($rows);
         $users = array_map(fn($u) => ['id' => (int)$u['id'], 'name' => $u['first_name'] . ' ' . $u['last_name'], 'email' => $u['email'], 'status' => $u['status'],
             'twoStep' => (bool)$u['two_step'], 'createdAt' => iso($u['created_at']), 'lastLoginAt' => iso($u['last_login_at'])], $rows);
-        ok(['users' => $users, 'hasMore' => $more, 'nextCursor' => $users ? $users[count($users) - 1]['id'] : 0]);
+        // Total matching the filters, computed only for the first page (cursor 0); null on later pages.
+        $total = $cursor > 0 ? null : (int)q('SELECT COUNT(*) FROM ' . t('users') . ' u WHERE ' . implode(' AND ', $filter), $fargs)->fetchColumn();
+        ok(['users' => $users, 'hasMore' => $more, 'nextCursor' => $users ? $users[count($users) - 1]['id'] : 0, 'total' => $total]);
     },
 
     // Read-only: an administrator looks at a user's security log (for monitoring and security).

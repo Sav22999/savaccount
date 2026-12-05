@@ -50,9 +50,10 @@ main.wide { max-width: 1180px; margin: 0 auto; padding: clamp(1.2rem, 4vw, 3rem)
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; }
 .card-head > sav-heading { flex: 1 1 16rem; }
 /* the users filter bar: the search grows, the two selects keep their size and wrap under it when narrow */
-.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .7rem; margin-bottom: 1.2rem; }
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .7rem; margin-bottom: .9rem; }
 .filters sav-search { flex: 1 1 14rem; }
 .filters sav-select { flex: 0 1 11rem; }
+.users-count { color: var(--sav-color-text-muted); font-size: var(--sav-font-size-sm); margin: 0 .15rem 1rem; min-height: 1.2em; }
 .users-foot { display: flex; justify-content: center; padding: .4rem 0; }
 .users-foot sav-spinner[hidden] { display: none; }
 .users-msg { padding: .5rem 1rem; }

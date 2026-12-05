@@ -119,18 +119,23 @@ let usersCleanup; // tears down the previous visit's scroll watchers before the 
 export async function usersView(el) {
   usersCleanup?.();
   const opt = (v, k) => html`<option value="${v}">${t(k)}</option>`;
+  // The services, to offer "connected to this service" as a filter. If they can't be read, the filter is left out.
+  let services = [];
+  try { services = (await api('admin.services')).clients || []; } catch (e) { if (e instanceof ApiError && e.code === 'mfa_required') return locked(el); }
   render(el, html`${head(t('nav_users'), '')}
     <div class="filters">
-      <sav-search id="userSearch" live min-chars="2" debounce="350" placeholder="${t('search')}" aria-label="${t('search')}" empty-label=""></sav-search>
+      <sav-input id="userSearch" type="search" clearable placeholder="${t('search')}" aria-label="${t('search')}"><sav-icon slot="prefix" name="search"></sav-icon></sav-input>
       <sav-select id="fStatus" label="${t('f_status')}" value="all" sheet-on-mobile>${opt('all', 'f_all')}${opt('active', 'st_active')}${opt('pending', 'st_pending')}${opt('disabled', 'st_disabled')}</sav-select>
       <sav-select id="f2fa" label="${t('f_2fa')}" value="all" sheet-on-mobile>${opt('all', 'f_all')}${opt('1', 'f_2fa_on')}${opt('0', 'f_2fa_off')}</sav-select>
+      ${services.length ? html`<sav-select id="fService" label="${t('f_service')}" value="all" sheet-on-mobile>${opt('all', 'f_all')}${services.map((c) => html`<option value="${c.id}">${c.name}</option>`)}</sav-select>` : ''}
     </div>
+    <div class="users-count" id="userCount" aria-live="polite"></div>
     ${card('', html`<sav-list id="userList"></sav-list><div id="usersEmpty" class="users-msg" hidden><sav-empty-state icon="users" heading="${t('users_none')}"></sav-empty-state></div><div class="users-foot"><sav-spinner id="userSpin" label="${t('loading')}" hidden></sav-spinner></div><div id="userEnd"></div>`, { attr: 'class="flush"' })}`);
 
-  const listEl = $('#userList', el), emptyEl = $('#usersEmpty', el), spin = $('#userSpin', el), sentinel = $('#userEnd', el);
+  const listEl = $('#userList', el), emptyEl = $('#usersEmpty', el), spin = $('#userSpin', el), sentinel = $('#userEnd', el), countEl = $('#userCount', el);
   const seen = new Map();
-  const f = { search: '', status: '', twoStep: '' };
-  let cursor = 0, hasMore = true, loading = false, run = 0;
+  const f = { search: '', status: '', twoStep: '', service: '' };
+  let cursor = 0, hasMore = true, loading = false, run = 0, searchTimer;
 
   // One page. On error, stop auto-loading (hasMore=false) so the scroll watchers never retry in a loop.
   async function load(reset) {
@@ -141,7 +146,7 @@ export async function usersView(el) {
     const mine = run, from = cursor;
     let r;
     try {
-      r = await api('admin.users', { search: f.search, status: f.status, twoStep: f.twoStep, cursor });
+      r = await api('admin.users', { search: f.search, status: f.status, twoStep: f.twoStep, service: f.service, cursor });
     } catch (e) {
       if (mine !== run) return; // superseded; the newer request owns the state
       loading = false;
@@ -161,6 +166,7 @@ export async function usersView(el) {
     cursor = hasMore ? next : cursor;
     loading = false;
     spin.hidden = true;
+    if (r.total != null) countEl.textContent = t('users_count', { n: r.total }); // sent only on the first page of a filter set
     emptyEl.hidden = listEl.children.length > 0 || hasMore;
     if (hasMore) requestAnimationFrame(maybeLoad); // the page may still be short, or the sentinel still in view
   }
@@ -172,10 +178,11 @@ export async function usersView(el) {
     if (sentinel.getBoundingClientRect().top <= innerHeight + 300) load(false);
   }
 
-  const refilter = () => { f.status = $('#fStatus', el).value || ''; f.twoStep = $('#f2fa', el).value || ''; load(true); };
-  $('#userSearch', el).addEventListener('sav-search', (e) => { f.search = String(e.detail.query || ''); load(true); });
-  $('#fStatus', el).addEventListener('sav-select', refilter);
-  $('#f2fa', el).addEventListener('sav-select', refilter);
+  const searchEl = $('#userSearch', el);
+  searchEl.addEventListener('input', () => { clearTimeout(searchTimer); const v = (searchEl.value || '').trim(); searchTimer = setTimeout(() => { f.search = v; load(true); }, 350); });
+  $('#fStatus', el).addEventListener('change', (e) => { f.status = e.target.value || ''; load(true); });
+  $('#f2fa', el).addEventListener('change', (e) => { f.twoStep = e.target.value || ''; load(true); });
+  $('#fService', el)?.addEventListener('change', (e) => { f.service = e.target.value && e.target.value !== 'all' ? e.target.value : ''; load(true); });
 
   listEl.addEventListener('click', (e) => {
     const av = e.target.closest('[data-activity]');
@@ -200,7 +207,7 @@ export async function usersView(el) {
   const onScroll = () => maybeLoad();
   addEventListener('scroll', onScroll, { passive: true });
   addEventListener('resize', onScroll, { passive: true });
-  usersCleanup = () => { io.disconnect(); removeEventListener('scroll', onScroll); removeEventListener('resize', onScroll); };
+  usersCleanup = () => { io.disconnect(); removeEventListener('scroll', onScroll); removeEventListener('resize', onScroll); clearTimeout(searchTimer); };
 
   await load(true);
 }

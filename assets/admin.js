@@ -109,31 +109,72 @@ export async function servicesView(el) {
   else render($('.list', el), card('', html`<sav-empty-state icon="blocks" heading="${t('svc_none')}" text="${t('svc_none_text')}"></sav-empty-state>`));
 }
 
-export async function usersView(el, _, search = '') {
-  let r;
-  try { r = await api('admin.users', { search }); } catch (e) { if (e instanceof ApiError && e.code === 'mfa_required') return locked(el); throw e; }
-  render(el, html`${head(t('nav_users'), '')}<sav-search id="userSearch" live min-chars="2" debounce="350" placeholder="${t('search')}" aria-label="${t('search')}" value="${search}" empty-label=""></sav-search>
-    ${card('', r.users.length ? html`<sav-list>${r.users.map((u) => row({ prefix: html`<sav-avatar slot="prefix" label="${u.name}" size="sm"></sav-avatar>`, title: html`<span class="break">${u.name}</span>`, text: `${u.email} · ${date(u.createdAt)}`,
-      end: html`${u.twoStep ? html`<sav-badge appearance="soft" variant="success">2FA</sav-badge>` : ''}<sav-badge appearance="soft" variant="${{ active: 'success', pending: 'neutral', disabled: 'danger' }[u.status]}">${t('st_' + u.status)}</sav-badge>
-      ${u.status === 'pending' ? '' : html`<sav-button size="sm" appearance="ghost" variant="neutral" data-activity="${u.id}" aria-label="${t('nav_activity')}"><sav-icon slot="prefix" name="activity"></sav-icon>${t('nav_activity')}</sav-button>`}
-      ${u.status === 'pending' || u.email === state.user.email ? '' : html`<sav-button size="sm" appearance="outline" variant="neutral" data-user="${u.id}">${u.status === 'active' ? t('svc_disable') : t('svc_enable')}</sav-button>`}` }))}</sav-list>` : html`<sav-empty-state icon="users" heading="${t('users_none')}"></sav-empty-state>`, { attr: 'class="flush"' })}`);
-  $$('[data-activity]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => {
-    const u = r.users.find((x) => x.id === Number(b.dataset.activity));
-    const { events } = await api('admin.user.events', { id: u.id });
-    try {
-      await dialog({ label: t('user_activity', { name: u.name }), ok: t('close'), cancel: false, wide: true, body: eventTimeline(events) });
-    } catch (e) { /* closed with the X */ }
-  })));
-  $('#userSearch', el).addEventListener('sav-search', async (e) => {
-    const q = String(e.detail.query || '');
-    if (q === search) return;
-    await usersView(el, _, q);
-    $('#userSearch', el)?.focus(); // the list was drawn again: the cursor goes back to the field
+const userRow = (u) => row({ attr: `data-id="${u.id}"`, prefix: html`<sav-avatar slot="prefix" label="${u.name}" size="sm"></sav-avatar>`, title: html`<span class="break">${u.name}</span>`, text: `${u.email} · ${date(u.createdAt)}`,
+  end: html`${u.twoStep ? html`<sav-badge appearance="soft" variant="success">2FA</sav-badge>` : ''}<sav-badge appearance="soft" variant="${{ active: 'success', pending: 'neutral', disabled: 'danger' }[u.status]}">${t('st_' + u.status)}</sav-badge>
+    ${u.status === 'pending' ? '' : html`<sav-button size="sm" appearance="ghost" variant="neutral" data-activity="${u.id}" aria-label="${t('nav_activity')}"><sav-icon slot="prefix" name="activity"></sav-icon>${t('nav_activity')}</sav-button>`}
+    ${u.status === 'pending' || u.email === state.user.email ? '' : html`<sav-button size="sm" appearance="outline" variant="neutral" data-user="${u.id}">${u.status === 'active' ? t('svc_disable') : t('svc_enable')}</sav-button>`}` });
+
+let usersIO; // the infinite-scroll observer of the previous visit, disconnected when the view is drawn again
+
+export async function usersView(el) {
+  usersIO?.disconnect();
+  const opt = (v, k) => html`<option value="${v}">${t(k)}</option>`;
+  render(el, html`${head(t('nav_users'), '')}
+    <div class="filters">
+      <sav-search id="userSearch" live min-chars="2" debounce="350" placeholder="${t('search')}" aria-label="${t('search')}" empty-label=""></sav-search>
+      <sav-select id="fStatus" aria-label="${t('f_status')}" value="" sheet-on-mobile>${opt('', 'f_all')}${opt('active', 'st_active')}${opt('pending', 'st_pending')}${opt('disabled', 'st_disabled')}</sav-select>
+      <sav-select id="f2fa" aria-label="${t('f_2fa')}" value="" sheet-on-mobile>${opt('', 'f_all')}${opt('1', 'f_2fa_on')}${opt('0', 'f_2fa_off')}</sav-select>
+    </div>
+    ${card('', html`<sav-list id="userList"></sav-list><div id="usersEmpty" class="users-msg" hidden><sav-empty-state icon="users" heading="${t('users_none')}"></sav-empty-state></div><div class="users-foot"><sav-spinner id="userSpin" label="${t('loading')}" hidden></sav-spinner></div><div id="userEnd"></div>`, { attr: 'class="flush"' })}`);
+
+  const listEl = $('#userList', el), emptyEl = $('#usersEmpty', el), spin = $('#userSpin', el), sentinel = $('#userEnd', el);
+  const seen = new Map();
+  const f = { search: '', status: '', twoStep: '' };
+  let cursor = 0, hasMore = true, loading = false, run = 0;
+
+  async function load(reset) {
+    if (reset) { run += 1; cursor = 0; hasMore = true; loading = false; seen.clear(); listEl.innerHTML = ''; emptyEl.hidden = true; }
+    if (loading || !hasMore) return;
+    loading = true;
+    spin.hidden = false;
+    const mine = run;
+    let r;
+    try { r = await api('admin.users', { search: f.search, status: f.status, twoStep: f.twoStep, cursor }); }
+    catch (e) { loading = false; spin.hidden = true; if (e instanceof ApiError && e.code === 'mfa_required') { usersIO?.disconnect(); return locked(el); } throw e; }
+    if (mine !== run) return; // a newer filter replaced this request; its own call owns `loading`
+    for (const u of r.users) { if (seen.has(u.id)) continue; seen.set(u.id, u); listEl.insertAdjacentHTML('beforeend', String(userRow(u))); }
+    cursor = r.nextCursor || cursor;
+    hasMore = !!r.hasMore;
+    loading = false;
+    spin.hidden = true;
+    emptyEl.hidden = listEl.children.length > 0 || hasMore;
+    if (hasMore && sentinel.getBoundingClientRect().top < innerHeight) load(false); // the page is still short: fill it
+  }
+
+  const refilter = () => { f.status = $('#fStatus', el).value || ''; f.twoStep = $('#f2fa', el).value || ''; load(true); };
+  $('#userSearch', el).addEventListener('sav-search', (e) => { f.search = String(e.detail.query || ''); load(true); });
+  $('#fStatus', el).addEventListener('sav-select', refilter);
+  $('#f2fa', el).addEventListener('sav-select', refilter);
+
+  listEl.addEventListener('click', (e) => {
+    const av = e.target.closest('[data-activity]');
+    if (av) return act(av, async () => {
+      const u = seen.get(Number(av.dataset.activity));
+      const { events } = await api('admin.user.events', { id: u.id });
+      try { await dialog({ label: t('user_activity', { name: u.name }), ok: t('close'), cancel: false, wide: true, body: eventTimeline(events) }); } catch (err) { /* closed with the X */ }
+    });
+    const st = e.target.closest('[data-user]');
+    if (st) return act(st, async () => {
+      const u = seen.get(Number(st.dataset.user)), off = u.status === 'active';
+      if (off) await confirmBox(t('svc_disable'), t('user_disable_text', { name: u.name }), t('svc_disable'));
+      await withSudo(() => api('admin.user.status', { id: u.id, active: !off }));
+      u.status = off ? 'disabled' : 'active'; // update this row in place, without losing the scroll position
+      const node = listEl.querySelector(`[data-id="${u.id}"]`);
+      if (node) node.outerHTML = String(userRow(u));
+    });
   });
-  $$('[data-user]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => {
-    const u = r.users.find((x) => x.id === Number(b.dataset.user)), off = u.status === 'active';
-    if (off) await confirmBox(t('svc_disable'), t('user_disable_text', { name: u.name }), t('svc_disable'));
-    await withSudo(() => api('admin.user.status', { id: u.id, active: !off }));
-    await usersView(el, _, search);
-  })));
+
+  usersIO = new IntersectionObserver((xs) => { if (xs.some((x) => x.isIntersecting)) load(false); }, { rootMargin: '300px' });
+  usersIO.observe(sentinel);
+  await load(true);
 }

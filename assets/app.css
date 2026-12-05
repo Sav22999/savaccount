@@ -49,6 +49,14 @@ main.wide { max-width: 1180px; margin: 0 auto; padding: clamp(1.2rem, 4vw, 3rem)
 .page-head > sav-heading { flex: 1 1 18rem; }
 .card-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .6rem 1rem; }
 .card-head > sav-heading { flex: 1 1 16rem; }
+/* the users filter bar: the search grows, the two selects keep their size and wrap under it when narrow */
+.filters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .7rem; margin-bottom: 1.2rem; }
+.filters sav-search { flex: 1 1 14rem; }
+.filters sav-select { flex: 0 1 11rem; }
+.users-foot { display: flex; justify-content: center; padding: .4rem 0; }
+.users-foot sav-spinner[hidden] { display: none; }
+.users-msg { padding: .5rem 1rem; }
+
 /* rows: what goes at the end stays on one line, and goes under the text when there is no room */
 .end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }
 sav-card.flush sav-list, .flat { margin: -.55rem -1rem; }

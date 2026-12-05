@@ -7,13 +7,37 @@ $reader = fn() => require_master(require_session());
 $writer = fn() => require_master(sudo_writer());
 
 return [
+    // The users, filtered and paged for infinite scrolling: a page of PAGE rows, newest id first,
+    // with a cursor (the last id seen) to ask for the next. Filters: text (name or email), status, two-step.
     'admin.users' => function () use ($reader) {
         $reader();
-        $search = '%' . addcslashes(s('search', 60), '%_\\') . '%';
-        ok(['users' => array_map(fn($u) => ['id' => (int)$u['id'], 'name' => $u['first_name'] . ' ' . $u['last_name'], 'email' => $u['email'], 'status' => $u['status'],
-            'twoStep' => (bool)$u['two_step'], 'createdAt' => iso($u['created_at']), 'lastLoginAt' => iso($u['last_login_at'])],
-            all('SELECT u.*, ' . two_step_sql() . ' AS two_step, (SELECT e.email FROM ' . t('emails') . ' e WHERE e.user_id = u.id ORDER BY e.is_primary DESC, e.id LIMIT 1) AS email FROM ' . t('users') . ' u
-                WHERE CONCAT(u.first_name, \' \', u.last_name) LIKE ? OR EXISTS (SELECT 1 FROM ' . t('emails') . ' e WHERE e.user_id = u.id AND e.email LIKE ?) ORDER BY u.id DESC LIMIT 50', [$search, $search]))]);
+        $where = ['1=1'];
+        $args = [];
+        if (($term = s('search', 60)) !== '') {
+            $like = '%' . addcslashes($term, '%_\\') . '%';
+            $where[] = '(CONCAT(u.first_name, \' \', u.last_name) LIKE ? OR EXISTS (SELECT 1 FROM ' . t('emails') . ' e WHERE e.user_id = u.id AND e.email LIKE ?))';
+            $args[] = $like;
+            $args[] = $like;
+        }
+        if (in_array($status = s('status', 10), ['active', 'pending', 'disabled'], true)) {
+            $where[] = 'u.status = ?';
+            $args[] = $status;
+        }
+        $two = s('twoStep', 1);
+        if ($two === '1') $where[] = two_step_sql();
+        elseif ($two === '0') $where[] = 'NOT ' . two_step_sql();
+        if (($cursor = (int)(body()['cursor'] ?? 0)) > 0) {
+            $where[] = 'u.id < ?';
+            $args[] = $cursor;
+        }
+        $page = 30;
+        $rows = all('SELECT u.*, ' . two_step_sql() . ' AS two_step, (SELECT e.email FROM ' . t('emails') . ' e WHERE e.user_id = u.id ORDER BY e.is_primary DESC, e.id LIMIT 1) AS email FROM ' . t('users') . ' u
+            WHERE ' . implode(' AND ', $where) . ' ORDER BY u.id DESC LIMIT ' . ($page + 1), $args);
+        $more = count($rows) > $page;
+        if ($more) array_pop($rows);
+        $users = array_map(fn($u) => ['id' => (int)$u['id'], 'name' => $u['first_name'] . ' ' . $u['last_name'], 'email' => $u['email'], 'status' => $u['status'],
+            'twoStep' => (bool)$u['two_step'], 'createdAt' => iso($u['created_at']), 'lastLoginAt' => iso($u['last_login_at'])], $rows);
+        ok(['users' => $users, 'hasMore' => $more, 'nextCursor' => $users ? $users[count($users) - 1]['id'] : 0]);
     },
 
     // Read-only: an administrator looks at a user's security log (for monitoring and security).

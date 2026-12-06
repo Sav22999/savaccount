@@ -29,6 +29,10 @@ sav-dialog.wide { --width: 38rem; }
 sav-header { --padding: clamp(.9rem, 4vw, 2.5rem); }
 sav-header::part(actions) { margin-left: auto; }
 sav-header .word b { font-weight: 800; }
+/* the icon of the header as in the logo files and the button: blue on light, light blue on dark */
+sav-header .logo-d { display: none; }
+html.sav-theme-dark sav-header .logo-l { display: none; } html.sav-theme-dark sav-header .logo-d { display: inline; }
+@media (prefers-color-scheme: dark) { html:not(.sav-theme-light) sav-header .logo-l { display: none; } html:not(.sav-theme-light) sav-header .logo-d { display: inline; } }
 sav-header .word { font-family: Inter, system-ui, sans-serif; font-weight: 400; }
 .lang { width: 11.5rem; }
 .page, .shell { flex: 1; width: 100%; overflow-x: clip; }   /* the leaning plates behind the cards never widen the page */

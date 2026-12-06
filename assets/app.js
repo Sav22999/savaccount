@@ -56,7 +56,7 @@ const item = (path, icon, text, current) => html`<sav-menu-item value="${path}" 
 
 /** The same header on every page. */
 const header = (path) => html`<a class="skip" href="#main">${t('skip')}</a><sav-header sticky appearance="transparent" label="${t('menu')}">
-  <a slot="logo" href="/"><img src="/assets/logo.svg" alt="" width="30" height="30"><span class="word">Sav<b>Account</b></span></a>
+  <a slot="logo" href="/"><img class="logo-l" src="/assets/brand/savaccount-icon.svg" alt="" width="30" height="30"><img class="logo-d" src="/assets/logo.svg" alt="" width="30" height="30"><span class="word">Sav<b>Account</b></span></a>
   ${phone.matches ? '' : html`<a href="/docs" ${path === '/docs' ? html`aria-current="page"` : ''}>${t('docs')}</a>`}
   <sav-theme-choice slot="actions" icons-only size="sm" label="${t('theme')}" value="${window.Sav?.getMode?.() || 'auto'}"></sav-theme-choice>
   <sav-language-choice slot="actions" class="lang" size="sm" include="it-IT,en-GB" native-names no-code sheet-on-mobile aria-label="${t('language')}" value="${document.documentElement.lang === 'en' ? 'en-GB' : 'it-IT'}"></sav-language-choice>

@@ -106,7 +106,6 @@ export function logosView(el) {
   render(el, html`<sav-container size="md" padding="none"><article class="doc logos-page"><sav-heading level="1" size="2" marker>${t('logos')}</sav-heading>
     <p>${it ? 'Il nome e il logo di SavAccount, e il pulsante «Continua con SavAccount», appartengono a Saverio Morelli. Queste regole dicono come puoi usarli.' : 'The name and logo of SavAccount, and the “Continue with SavAccount” button, belong to Saverio Morelli. These rules say how you can use them.'}</p>
     ${rules.map(([h, items]) => html`<section><sav-heading level="2" size="3">${h}</sav-heading>${items.length === 1 ? html`<p>${items[0]}</p>` : html`<ul>${items.map((x) => html`<li>${x}</li>`)}</ul>`}</section>`)}
-    <p>${it ? 'Le immagini del pulsante «Continua con SavAccount», in tutte le lingue e nelle versioni chiara, scura e a colori, sono nella ' : 'The pictures of the “Continue with SavAccount” button, in every language and in the light, dark and colour versions, are in the '}<a href="/docs#brand">${it ? 'documentazione' : 'documentation'}</a>.</p>
     <div class="brand-sheet" aria-busy="true"></div>
     <p class="muted small">${it ? 'Ultimo aggiornamento: 6 dicembre 2026' : 'Last updated: 6 December 2026'}</p>
   </article></sav-container>`);

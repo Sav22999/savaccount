@@ -30,7 +30,7 @@ RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests|server)(/|$)
   # The pages of the site: one HTML file (index.html), served by page.php with the title, description and structured data
   # of each page for search engines and AI assistants
   RewriteRule ^$ page.php [L]
-  RewriteRule ^(login|register|forgot|reset|link|qr|authorize|logout|account|emails|security|apps|activity|services|admin|admin/users|privacy|terms|changelog|docs|developers)/?$ page.php [L]
+  RewriteRule ^(login|register|forgot|reset|link|qr|authorize|logout|account|emails|security|apps|activity|services|admin|admin/users|privacy|terms|logos|changelog|docs|developers)/?$ page.php [L]
 </IfModule>
 ErrorDocument 404 /page.php
 

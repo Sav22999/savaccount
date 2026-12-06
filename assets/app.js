@@ -6,7 +6,7 @@ import { authorizeView, logoutView } from './oauth.js';
 import { profileView, emailsView, securityView, appsView, activityView } from './account.js';
 import { servicesView, usersView, myServicesView } from './admin.js';
 import { docsView } from './docs.js';
-import { landingView, privacyView, termsView, changelogView, notFoundView } from './pages.js';
+import { landingView, privacyView, termsView, logosView, changelogView, notFoundView } from './pages.js';
 import { VERSION } from './changelog.js';
 
 const app = document.getElementById('app');
@@ -21,7 +21,7 @@ const ROUTES = {
   '/apps': [appsView, 'account', 'nav_apps', 'blocks'], '/activity': [activityView, 'account', 'nav_activity', 'activity'],
   '/services': [myServicesView, 'dev', 'nav_my_services', 'plug'],
   '/admin': [servicesView, 'admin', 'nav_admin', 'settings'], '/admin/users': [usersView, 'admin', 'nav_users', 'users'],
-  '/privacy': [privacyView, 'public', 'privacy'], '/terms': [termsView, 'public', 'terms'], '/changelog': [changelogView, 'public', 'changelog'], '/docs': [docsView, 'wide', 'docs'],
+  '/privacy': [privacyView, 'public', 'privacy'], '/terms': [termsView, 'public', 'terms'], '/logos': [logosView, 'public', 'logos'], '/changelog': [changelogView, 'public', 'changelog'], '/docs': [docsView, 'wide', 'docs'],
 };
 
 // the secret of an email link leaves the address bar (and the history) as soon as it is read
@@ -62,7 +62,7 @@ const header = (path) => html`<a class="skip" href="#main">${t('skip')}</a><sav-
   <sav-language-choice slot="actions" class="lang" size="sm" include="it-IT,en-GB" native-names no-code sheet-on-mobile aria-label="${t('language')}" value="${document.documentElement.lang === 'en' ? 'en-GB' : 'it-IT'}"></sav-language-choice>
   ${state.user ? accountMenu() : ['/login', '/register', '/authorize'].includes(path) ? '' : html`<sav-button slot="actions" size="sm" href="/login" label="${t('login')}"><sav-icon slot="prefix" name="log-in"></sav-icon><span class="hide-sm">${t('login')}</span></sav-button>`}</sav-header>`;
 
-const footer = () => html`<footer class="foot"><sav-container size="xl"><sav-divider></sav-divider><div class="foot-row"><nav aria-label="${t('foot_label')}">${[['/privacy', 'privacy'], ['/terms', 'terms'], ['/docs', 'docs']].map(([p, k]) => html`<sav-button appearance="link" variant="neutral" size="sm" href="${p}">${t(k)}</sav-button>`)}</nav>
+const footer = () => html`<footer class="foot"><sav-container size="xl"><sav-divider></sav-divider><div class="foot-row"><nav aria-label="${t('foot_label')}">${[['/privacy', 'privacy'], ['/terms', 'terms'], ['/logos', 'logos'], ['/docs', 'docs']].map(([p, k]) => html`<sav-button appearance="link" variant="neutral" size="sm" href="${p}">${t(k)}</sav-button>`)}</nav>
   <span class="muted small"><a href="/changelog">${t('version', { v: VERSION })}</a> · ${t('by')} <a href="https://www.saveriomorelli.com" rel="noopener">Saverio Morelli</a></span></div></sav-container></footer>`;
 
 const SECTIONS = Object.entries(ROUTES).filter(([, r]) => r[1] === 'account');

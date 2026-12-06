@@ -1,4 +1,4 @@
-// SavAccount — public pages: landing, privacy, terms, what's new, not found.
+// SavAccount — public pages: landing, privacy, terms, logos, what's new, not found.
 import { t } from './i18n.js';
 import { html, render, lang, date, row } from './core.js';
 import { CHANGES } from './changelog.js';
@@ -87,4 +87,30 @@ export function changelogView(el) {
 
 export function notFoundView(el) {
   render(el, html`<sav-container size="sm"><sav-card><sav-empty-state icon="search" heading="${t('not_found')}" text="${t('not_found_text')}" level="1"><sav-button href="/">${t('home')}</sav-button></sav-empty-state></sav-card></sav-container>`);
+}
+
+/** /logos: how the name, the logo and the button can be used, and their files. */
+export function logosView(el) {
+  const it = lang() === 'it';
+  const rules = it ? [
+    ['Puoi, senza chiedere', ['Usarli per parlare di SavAccount: articoli, recensioni, guide, video, presentazioni, lezioni ed elenchi di servizi.', 'Usarli per portare a SavAccount, alle sue pagine o alla sua documentazione.', 'Usare il pulsante «Continua con SavAccount» sul tuo sito o nella tua app, come spiega la documentazione.', 'Usare il logo così com’è, scaricandolo da questa pagina.']],
+    ['Non puoi', ['Modificare il logo o il pulsante: colori, proporzioni, rotazione, ritagli, ombre o altri effetti, parti o parole aggiunte o tolte.', 'Usare il nome o il logo, o uno simile che possa confondere, per un tuo prodotto, servizio, account, app o dominio.', 'Far credere che SavAccount o Saverio Morelli gestisca, sostenga o approvi il tuo servizio, o collabori con te, se non è così.', 'Usarli su oggetti da vendere (magliette, adesivi, gadget) o nella pubblicità, senza un permesso scritto.', 'Usarli in contenuti illeciti, ingannevoli o offensivi, e in particolare per pagine che imitano quella di accesso.']],
+    ['Se modifichi il codice', ['Una versione modificata deve avere un nome e un logo diversi e dire chiaramente che non è SavAccount. Puoi scrivere che è basata su SavAccount, con un collegamento.']],
+    ['Altri usi', ['Per tutto ciò che queste regole non prevedono, scrivi prima dalla pagina dei contatti. Il permesso di usare il nome e il logo può essere revocato a chi non rispetta queste regole.']],
+  ] : [
+    ['You can, without asking', ['Use them to talk about SavAccount: articles, reviews, guides, videos, presentations, lessons and lists of services.', 'Use them to lead people to SavAccount, its pages or its documentation.', 'Use the “Continue with SavAccount” button on your site or in your app, as the documentation explains.', 'Use the logo as it is, downloading it from this page.']],
+    ['You cannot', ['Change the logo or the button: colours, proportions, rotation, cropping, shadows or other effects, parts or words added or removed.', 'Use the name or the logo, or a confusingly similar one, for your own product, service, account, app or domain.', 'Suggest that SavAccount or Saverio Morelli runs, supports or endorses your service, or works with you, when that is not so.', 'Use them on goods for sale (T-shirts, stickers, gadgets) or in advertising without written permission.', 'Use them in unlawful, misleading or offensive content, and above all on pages that imitate the sign-in page.']],
+    ['If you change the code', ['A modified version must have a different name and logo and say clearly that it is not SavAccount. You can write that it is based on SavAccount, with a link.']],
+    ['Other uses', ['For anything these rules do not cover, write first from the contact page. Permission to use the name and the logo can be withdrawn from anyone who does not follow these rules.']],
+  ];
+  render(el, html`<sav-container size="md" padding="none"><article class="doc logos-page"><sav-heading level="1" size="2" marker>${t('logos')}</sav-heading>
+    <p>${it ? 'Il nome e il logo di SavAccount, e il pulsante «Continua con SavAccount», appartengono a Saverio Morelli. Queste regole dicono come puoi usarli.' : 'The name and logo of SavAccount, and the “Continue with SavAccount” button, belong to Saverio Morelli. These rules say how you can use them.'}</p>
+    ${rules.map(([h, items]) => html`<section><sav-heading level="2" size="3">${h}</sav-heading>${items.length === 1 ? html`<p>${items[0]}</p>` : html`<ul>${items.map((x) => html`<li>${x}</li>`)}</ul>`}</section>`)}
+    <p>${it ? 'Le immagini del pulsante «Continua con SavAccount», in tutte le lingue e nelle versioni chiara, scura e a colori, sono nella ' : 'The pictures of the “Continue with SavAccount” button, in every language and in the light, dark and colour versions, are in the '}<a href="/docs#brand">${it ? 'documentazione' : 'documentation'}</a>.</p>
+    <div class="brand-sheet" aria-busy="true"></div>
+    <p class="muted small">${it ? 'Ultimo aggiornamento: 6 dicembre 2026' : 'Last updated: 6 December 2026'}</p>
+  </article></sav-container>`);
+  // versions, colours, typeface, space, correct and wrong uses: the same sheet as on the logos pages of the other projects
+  const box = el.querySelector('.brand-sheet');
+  fetch(`/assets/brand/sheet-${it ? 'it' : 'en'}.html`).then((r) => (r.ok ? r.text() : '')).then((x) => { box.innerHTML = x; box.removeAttribute('aria-busy'); }).catch(() => box.removeAttribute('aria-busy'));
 }

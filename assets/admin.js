@@ -109,7 +109,9 @@ export async function servicesView(el) {
   else render($('.list', el), card('', html`<sav-empty-state icon="blocks" heading="${t('svc_none')}" text="${t('svc_none_text')}"></sav-empty-state>`));
 }
 
-const userRow = (u) => row({ attr: `data-id="${u.id}"`, prefix: html`<sav-avatar slot="prefix" label="${u.name}" size="sm"></sav-avatar>`, title: html`<span class="break">${u.name}</span>`, text: `${u.email} · ${date(u.createdAt)}`,
+/** A user in the admin list: name, address and date, then a label for each service they are connected to. */
+const userRow = (u) => row({ attr: `data-id="${u.id}"`, prefix: html`<sav-avatar slot="prefix" label="${u.name}" size="sm"></sav-avatar>`,
+  title: html`<span class="break">${u.name}</span><span class="user-meta break">${u.email} · ${date(u.createdAt)}</span>${u.services?.length ? html`<span class="tags user-services" role="group" aria-label="${t('user_services')}">${u.services.map((c) => html`<sav-tag size="sm">${c.name}</sav-tag>`)}</span>` : ''}`,
   end: html`${u.twoStep ? html`<sav-badge appearance="soft" variant="success">2FA</sav-badge>` : ''}<sav-badge appearance="soft" variant="${{ active: 'success', pending: 'neutral', disabled: 'danger' }[u.status]}">${t('st_' + u.status)}</sav-badge>
     ${u.status === 'pending' ? '' : html`<sav-button size="sm" appearance="ghost" variant="neutral" data-activity="${u.id}" aria-label="${t('nav_activity')}"><sav-icon slot="prefix" name="activity"></sav-icon>${t('nav_activity')}</sav-button>`}
     ${u.status === 'pending' || u.email === state.user.email ? '' : html`<sav-button size="sm" appearance="outline" variant="neutral" data-user="${u.id}">${u.status === 'active' ? t('svc_disable') : t('svc_enable')}</sav-button>`}` });

@@ -42,8 +42,16 @@ return [
             WHERE ' . implode(' AND ', $where) . ' ORDER BY u.id DESC LIMIT ' . ($page + 1), $args);
         $more = count($rows) > $page;
         if ($more) array_pop($rows);
+        // The services each user of this page is connected to, by name: one query for the whole page.
+        $linked = [];
+        if ($rows) {
+            $ids = array_map(fn($u) => (int)$u['id'], $rows);
+            foreach (all('SELECT g.user_id, c.id, c.name FROM ' . t('grants') . ' g JOIN ' . t('clients') . ' c ON c.id = g.client_id
+                WHERE g.user_id IN (' . implode(',', array_fill(0, count($ids), '?')) . ') ORDER BY c.name, c.id', $ids) as $g)
+                $linked[(int)$g['user_id']][] = ['id' => (int)$g['id'], 'name' => $g['name']];
+        }
         $users = array_map(fn($u) => ['id' => (int)$u['id'], 'name' => $u['first_name'] . ' ' . $u['last_name'], 'email' => $u['email'], 'status' => $u['status'],
-            'twoStep' => (bool)$u['two_step'], 'createdAt' => iso($u['created_at']), 'lastLoginAt' => iso($u['last_login_at'])], $rows);
+            'twoStep' => (bool)$u['two_step'], 'createdAt' => iso($u['created_at']), 'lastLoginAt' => iso($u['last_login_at']), 'services' => $linked[(int)$u['id']] ?? []], $rows);
         // Total matching the filters, computed only for the first page (cursor 0); null on later pages.
         $total = $cursor > 0 ? null : (int)q('SELECT COUNT(*) FROM ' . t('users') . ' u WHERE ' . implode(' AND ', $filter), $fargs)->fetchColumn();
         ok(['users' => $users, 'hasMore' => $more, 'nextCursor' => $users ? $users[count($users) - 1]['id'] : 0, 'total' => $total]);

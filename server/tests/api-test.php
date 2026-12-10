@@ -804,6 +804,9 @@ check('export without secrets', isset($r['data']['profile']) && !preg_match('/ar
 // Ada's unconfirmed claim on Carl's address is found too, under her own primary address
 $users = array_values(array_filter($adm->call('admin.users', ['search' => 'carl@'])['users'], fn($x) => $x['email'] === 'carl@example.test'));
 check('admin finds a user', count($users) === 1);
+$linked = array_map(fn($r) => ['id' => (int)$r['id'], 'name' => $r['name']], all('SELECT c.id, c.name FROM ' . t('grants') . ' g JOIN ' . t('clients') . ' c ON c.id = g.client_id WHERE g.user_id = ? ORDER BY c.name, c.id', [$users[0]['id']]));
+check('admin sees the services a user is connected to', $linked && $users[0]['services'] === $linked, [$users[0]['services'] ?? null, $linked]);
+check('a user with no services has an empty list', ($adm->call('admin.users', ['search' => 'admin@'])['users'][0]['services'] ?? null) === [], $adm->call('admin.users', ['search' => 'admin@'])['users'][0] ?? null);
 $adm->call('admin.user.status', ['id' => $users[0]['id'], 'active' => false]);
 check('disabled user is out', $carl->call('auth.me')['user'] === null && $c2->call('auth.login', ['email' => 'carl@example.test', 'password' => $pw2])['error'] === 'disabled');
 $adm->call('admin.user.status', ['id' => $users[0]['id'], 'active' => true]);

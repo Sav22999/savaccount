@@ -63,6 +63,9 @@ main.wide { max-width: 1180px; margin: 0 auto; padding: clamp(1.2rem, 4vw, 3rem)
 .users-foot { display: flex; justify-content: center; padding: .4rem 0; }
 .users-foot sav-spinner[hidden] { display: none; }
 .users-msg { padding: .5rem 1rem; }
+/* a user's row: the address and date under the name, then the services they are connected to */
+.user-meta { display: block; font-size: var(--sav-font-size-sm); font-weight: var(--sav-font-weight-normal); color: var(--sav-color-text-muted); }
+.user-services { display: flex; margin-top: .35rem; font-weight: var(--sav-font-weight-normal); }
 
 /* rows: what goes at the end stays on one line, and goes under the text when there is no room */
 .end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .5rem; }

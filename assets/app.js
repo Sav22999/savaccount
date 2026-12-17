@@ -63,7 +63,7 @@ const header = (path) => html`<a class="skip" href="#main">${t('skip')}</a><sav-
   ${state.user ? accountMenu() : ['/login', '/register', '/authorize'].includes(path) ? '' : html`<sav-button slot="actions" size="sm" href="/login" label="${t('login')}"><sav-icon slot="prefix" name="log-in"></sav-icon><span class="hide-sm">${t('login')}</span></sav-button>`}</sav-header>`;
 
 const footer = () => html`<footer class="foot"><sav-container size="xl"><sav-divider></sav-divider><div class="foot-row"><nav aria-label="${t('foot_label')}">${[['/privacy', 'privacy'], ['/terms', 'terms'], ['/logos', 'logos'], ['/docs', 'docs']].map(([p, k]) => html`<sav-button appearance="link" variant="neutral" size="sm" href="${p}">${t(k)}</sav-button>`)}</nav>
-  <span class="muted small"><a href="/changelog">${t('version', { v: VERSION })}</a> · ${t('by')} <a href="https://www.saveriomorelli.com" rel="noopener">Saverio Morelli</a></span></div></sav-container></footer>`;
+  <span class="muted small"><a href="/changelog">${t('version', { v: VERSION })}</a></span><a class="sm-credit" href="https://www.saveriomorelli.com/" rel="noopener">${t('by')} Saverio Morelli</a></div></sav-container></footer>`;
 
 const SECTIONS = Object.entries(ROUTES).filter(([, r]) => r[1] === 'account');
 const ADMIN = Object.entries(ROUTES).filter(([, r]) => r[1] === 'admin');

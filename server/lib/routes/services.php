@@ -3,6 +3,8 @@
  * SavAccount — services: every user with two-step verification can make up to MAX_OWN_SERVICES of their own; administrators
  * see and manage all of them. A service made by a user is "not verified" (the consent page says so) until an administrator
  * checks it, and again after its name, logo or website change. Administrators can also block a service.
+ * A service without a logo set by hand shows the icon of its website (server/lib/icons.php): looked for when it is saved
+ * (new, or with another site), again every time an administrator opens the list of the services, otherwise at its first use.
  */
 
 declare(strict_types=1);
@@ -98,6 +100,7 @@ return [
 
     'admin.services' => function () use ($show) {
         require_master(require_session());
+        icon_refresh_all(); // the icons taken from the websites, looked for again: the pictures of this list ask for them
         $count = fn(string $sql) => (int)q($sql)->fetchColumn();
         ok(['clients' => array_map(fn($c) => $show($c, true), all('SELECT * FROM ' . t('clients') . ' ORDER BY (verified_at IS NULL AND blocked_at IS NULL) DESC, name')), 'stats' => [
             'users' => $count('SELECT COUNT(*) FROM ' . t('users') . " WHERE status = 'active'"),
@@ -141,6 +144,7 @@ return [
             $id = (int)db()->lastInsertId();
         }
         log_event((int)$s['user_id'], $old ? 'admin_client_saved' : 'admin_client_created', $name);
+        icon_image(client_row($id)); // the icon of its site, if it has no logo: looked for now when new or its site changed
         ok(['client' => $show(client_row($id), $s['master']), 'secret' => $secret]);
     },
 
@@ -172,6 +176,29 @@ return [
         q('DELETE FROM ' . t('clients') . ' WHERE id = ?', [$c['id']]);
         log_event((int)$s['user_id'], 'admin_client_deleted', $c['name']);
         ok();
+    },
+
+    /** /icon/<client_id>: the icon of a service without a logo, taken from its website (fetched now the first time). Public. */
+    'icon.get' => function () {
+        $c = client_by_id($GLOBALS['icon_client'] ?? '');
+        $png = $c ? icon_image($c) : null;
+        header("Content-Security-Policy: default-src 'none'; sandbox");
+        if ($png === null) {
+            header('Cache-Control: no-store');
+            http_response_code(404);
+            exit;
+        }
+        $etag = '"' . substr(hash('sha256', $png), 0, 12) . '"';
+        header(isset($_GET['check']) ? 'Cache-Control: no-cache' : 'Cache-Control: public, max-age=86400'); // ?check is asked again every time
+        header('ETag: ' . $etag);
+        if (trim((string)($_SERVER['HTTP_IF_NONE_MATCH'] ?? '')) === $etag) {
+            http_response_code(304);
+            exit;
+        }
+        header('Content-Type: image/png');
+        header('Content-Length: ' . strlen($png));
+        echo $png;
+        exit;
     },
 
     /** Administrators only: checked (or no longer), blocked (or no longer). */

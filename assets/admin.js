@@ -32,7 +32,7 @@ async function editService(c, mine) {
       <sav-textarea name="logoutUris" label="${t('svc_logouts')}" rows="2" value="${(c?.logoutUris || []).join('\n')}"></sav-textarea>
       <sav-heading level="3" size="5">${t('svc_data')}</sav-heading><sav-grid min="15rem" gap="1rem">${SHARED.map((s) => html`<sav-select name="scope_${s}" label="${t('scope_' + s)}" value="${level(s)}"><option value="no">${t('scope_no')}</option><option value="optional">${t('scope_optional')}</option><option value="required">${t('scope_required')}</option></sav-select>`)}</sav-grid>
       <sav-input name="homepage" type="url" label="${t('svc_home')}" value="${c?.homepage || ''}" maxlength="500"></sav-input>
-      <sav-input name="logo" type="url" label="${t('svc_logo')}" value="${c?.logo || ''}" maxlength="500"></sav-input>
+      <sav-input name="logo" type="url" label="${t('svc_logo')}" help="${t('svc_logo_help')}" value="${c?.logo || ''}" maxlength="500"></sav-input>
       <sav-input name="privacy" type="url" label="${t('svc_privacy')}" value="${c?.privacy || ''}" maxlength="500"></sav-input>
       <sav-input name="terms" type="url" label="${t('svc_terms')}" value="${c?.terms || ''}" maxlength="500"></sav-input>
       <sav-switch name="require2fa" ${c?.require2fa ? html`checked` : ''}>${t('svc_2fa')}</sav-switch>

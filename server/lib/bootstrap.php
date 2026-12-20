@@ -9,7 +9,7 @@
 declare(strict_types=1);
 
 const APP_NAME = 'SavAccount';
-const SCHEMA_VERSION = 5;  // 2: services created by the users (owner, verified, blocked); 3: passkeys; 4: profile pictures; 5: sign-in with a QR code
+const SCHEMA_VERSION = 6;  // 2: services created by the users (owner, verified, blocked); 3: passkeys; 4: profile pictures; 5: sign-in with a QR code; 6: icons of the services
 const PASSWORD_MIN = 10;
 const PASSWORD_MAX = 128;
 const MAX_EMAILS = 10;             // addresses per account
@@ -106,7 +106,7 @@ function db(): PDO
     if ($v < SCHEMA_VERSION) {
         require_once __DIR__ . '/schema.php';
         // a schema.php older than this file (still uploading) must not mark the database as upgraded
-        if (!function_exists('migrate_v5')) throw new RuntimeException('schema.php is older than bootstrap.php');
+        if (!function_exists('migrate_v6')) throw new RuntimeException('schema.php is older than bootstrap.php');
         install_schema($pdo, $c['prefix']);
     }
     return $pdo;

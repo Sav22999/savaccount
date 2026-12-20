@@ -26,7 +26,7 @@ RedirectMatch 404 ^/(\.git|\.idea|\.claude|\.agent|tools|tests|server)(/|$)
   # PHP does not get the Authorization header by itself on some setups
   RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
   # The server
-  RewriteRule ^(api/.+|cron/cleanup|picture/[A-Za-z0-9_-]{43}|oauth/(token|userinfo|revoke|jwks)|\.well-known/(openid-configuration|oauth-authorization-server))$ api.php [L]
+  RewriteRule ^(api/.+|cron/cleanup|picture/[A-Za-z0-9_-]{43}|icon/[a-z0-9]{24}|oauth/(token|userinfo|revoke|jwks)|\.well-known/(openid-configuration|oauth-authorization-server))$ api.php [L]
   # The pages of the site: one HTML file (index.html), served by page.php with the title, description and structured data
   # of each page for search engines and AI assistants
   RewriteRule ^$ page.php [L]

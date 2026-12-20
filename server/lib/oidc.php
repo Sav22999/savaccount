@@ -27,7 +27,7 @@ function client_by_id($clientId): ?array
 /** What users see of a service. */
 function public_client(array $c): array
 {
-    return ['name' => $c['name'], 'description' => $c['description'], 'homepage' => $c['homepage_url'], 'logo' => $c['logo_url'],
+    return ['name' => $c['name'], 'description' => $c['description'], 'homepage' => $c['homepage_url'], 'logo' => $c['logo_url'], 'icon' => icon_url($c),
         'privacy' => $c['privacy_url'], 'terms' => $c['terms_url'], 'active' => client_on($c), 'verified' => !empty($c['verified_at'])];
 }
 

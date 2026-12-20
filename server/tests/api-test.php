@@ -12,6 +12,7 @@ if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/totp.php';
 require __DIR__ . '/../lib/webauthn.php';
+require __DIR__ . '/../lib/icons.php';
 if (!credentials() || !cfg('debug') || substr((string)cfg('name'), -5) !== '_test') exit("Only on a throwaway database (…_test, debug on).\n");
 $url = (string)getenv('SAVACCOUNT_TEST_URL');
 $dump = (string)getenv('SAVACCOUNT_MAIL_DUMP');
@@ -514,6 +515,38 @@ check('others cannot create services', $carl->call('services.save', $svc)['http'
 check('the secret is not shown again', !isset($adm->call('services.save', ['id' => $svcId] + $svc)['secret']));
 $pub = $adm->call('services.save', ['name' => 'Mobile', 'type' => 'public', 'redirectUris' => ['com.example.app:/cb', 'http://127.0.0.1/cb']] + $svc);
 check('public service without secret', $pub['secret'] === null, $pub);
+
+// ---------- the icon of a service without a logo (demo.example has no address: nothing found, and not fetched again)
+check('no icon for a site that cannot be reached', $r['client']['icon'] === null && one('SELECT source, image FROM ' . t('client_icons') . ' WHERE client_id = ?', [$svcId]) === ['source' => 'https://demo.example', 'image' => null], $r['client']);
+check('icon not found', $b->call('x', null, ['path' => "icon/$cid"])['http'] === 404);
+check('icon of an unknown service', $b->call('x', null, ['path' => 'icon/' . str_repeat('a', 24)])['http'] === 404);
+check('icons are not under /api', $b->call('x', null, ['path' => 'api/icon.get'])['http'] === 404);
+$src = fn(string $home, array $uris) => icon_source(['homepage_url' => $home, 'redirect_uris' => json_encode($uris)]);
+check('where the icon comes from', $src('https://a.example/app', ['https://b.example/cb']) === 'https://a.example/app' && $src('', ['com.example.app:/cb', 'http://127.0.0.1/cb', 'https://B.example/cb']) === 'https://b.example/'
+    && $src('', ['com.example.app:/cb']) === '');
+$png = icon_png((string)file_get_contents(__DIR__ . '/../../favicon.ico'));
+$found = fn(int $ago) => q('UPDATE ' . t('client_icons') . " SET image = ?, version = 'abcdef012345', checked_at = ? WHERE client_id = ?", [$png, now_utc(-$ago), $svcId]);
+$listed = fn() => (array_values(array_filter($adm->call('admin.services')['clients'], fn($c) => $c['id'] === $svcId))[0]['icon'] ?? 'missing');
+$iconRow = fn() => one('SELECT image, checked_at FROM ' . t('client_icons') . ' WHERE client_id = ?', [$svcId]);
+$found(600);
+check('the list of the administrators looks again for every icon of a site, found too', $listed() === "/icon/$cid?check");
+$x = $b->call('x', null, ['path' => "icon/$cid?check"]);
+check('looked for again: the old icon stays when the site gives nothing', $x['http'] === 200 && $x['raw'] === $png && $b->headers['cache-control'] === 'no-cache'
+    && $iconRow()['image'] === $png && $iconRow()['checked_at'] > now_utc(-60), $b->headers);
+check('not again within minutes', $listed() === "/icon/$cid?v=abcdef012345");
+$x = $b->call('x', null, ['path' => "icon/$cid?v=abcdef012345"]);
+check('the icon is a PNG of this site', $x['http'] === 200 && $x['raw'] === $png && $b->headers['content-type'] === 'image/png' && strpos($b->headers['content-security-policy'], 'sandbox') !== false
+    && strpos($b->headers['cache-control'], 'max-age=86400') !== false, $b->headers);
+$found(31 * 86400);
+check('found a month ago: looked for again', icon_url(one('SELECT * FROM ' . t('clients') . ' WHERE id = ?', [$svcId])) === "/icon/$cid?check");
+$found(60);
+$x = $adm->call('services.save', ['id' => $svcId, 'logo' => 'https://demo.example/logo.png'] + $svc)['client'];
+check('with a logo there is no icon', $x['icon'] === null && $x['logo'] === 'https://demo.example/logo.png', $x);
+$x = $adm->call('services.save', ['id' => $svcId, 'homepage' => 'https://other.example'] + $svc)['client'];
+check('a new site: the old icon goes, the new one is looked for', $x['icon'] === null && one('SELECT source, image FROM ' . t('client_icons') . ' WHERE client_id = ?', [$svcId]) === ['source' => 'https://other.example', 'image' => null], $x);
+q('UPDATE ' . t('client_icons') . ' SET checked_at = ? WHERE client_id = ?', [now_utc(-7200), $svcId]);
+check('icons not found are looked for again from the list too', $listed() === "/icon/$cid?check" && $adm->call('services.save', ['id' => $svcId] + $svc)['client']['icon'] === null && $iconRow()['checked_at'] > now_utc(-60));
+$adm->call('services.save', ['id' => $svcId] + $svc);
 
 // ---------- authorization
 $verifier = b64u(random_bytes(40));

@@ -3,6 +3,11 @@
 
 export const CHANGES = [
   {
+    version: '1.4.3', date: '2026-12-20', changes: [
+      ['better', 'Un servizio senza logo mostra l’icona del suo sito invece dell’iniziale, nella pagina di accesso e tra le app collegate. L’icona la prende SavAccount e la mostra dal proprio sito: il tuo browser non contatta il servizio né altri.', 'A service without a logo shows the icon of its website instead of its initial, on the sign-in page and among the connected apps. SavAccount fetches the icon and shows it from its own site: your browser contacts neither the service nor anyone else.'],
+    ],
+  },
+  {
     version: '1.4.2', date: '2026-12-02', changes: [
       ['better', 'Con due o più indirizzi email, a ogni accesso a un servizio che chiede l’email scegli quale indirizzo ricevere (è già selezionato quello dell’ultima volta). La pagina dice se hai già autorizzato il servizio e con quale indirizzo, o se è la prima volta.', 'With two or more email addresses, every time you sign in to a service that asks for the email you choose which address it gets (the one of last time is already selected). The page says whether you already allowed the service and with which address, or whether it is the first time.'],
     ],

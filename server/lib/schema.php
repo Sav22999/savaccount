@@ -14,6 +14,7 @@
  * events          security log of an account (90 days)
  * clients         the services that can use SavAccount: made by a user (owner_id) or by an administrator (owner_id NULL);
  *                 verified_at = checked by an administrator, blocked_at = stopped by an administrator
+ * client_icons    the icon of a service without a logo, taken from its website (a PNG made again by the server; image NULL = none found)
  * grants          what a user shares with a service; picture_key is the address of the picture for that service
  * codes, tokens   OAuth authorization codes, access and refresh tokens (hashed)
  * signing_keys    RSA keys that sign the ID tokens (private part encrypted)
@@ -181,6 +182,14 @@ function schema_statements(string $p): array
             KEY `ix_owner` (`owner_id`),
             " . $fk('cl_owner', 'owner_id', 'users') . "
         ) $e",
+        "CREATE TABLE IF NOT EXISTS `{$p}client_icons` (
+            `client_id` INT UNSIGNED NOT NULL PRIMARY KEY,
+            `source` VARCHAR(500) NOT NULL,
+            `image` MEDIUMBLOB NULL,
+            `version` CHAR(12) $bin NOT NULL DEFAULT '',
+            `checked_at` DATETIME NOT NULL,
+            " . $fk('ci_client', 'client_id', 'clients') . "
+        ) $e",
         "CREATE TABLE IF NOT EXISTS `{$p}grants` (
             `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             `user_id` INT UNSIGNED NOT NULL,
@@ -288,6 +297,11 @@ function migrate_v5(PDO $pdo, string $p): void
     $pdo->exec("ALTER TABLE `{$p}challenges` MODIFY `kind` ENUM('register','login','email','reset','email2fa','passkey','qr') NOT NULL");
 }
 
+/** Version 6: icons of the services without a logo (their table is created above). */
+function migrate_v6(PDO $pdo, string $p): void
+{
+}
+
 function install_schema(PDO $pdo, string $prefix): void
 {
     foreach (schema_statements($prefix) as $sql) $pdo->exec($sql);
@@ -295,5 +309,6 @@ function install_schema(PDO $pdo, string $prefix): void
     migrate_v3($pdo, $prefix);
     migrate_v4($pdo, $prefix);
     migrate_v5($pdo, $prefix);
+    migrate_v6($pdo, $prefix);
     $pdo->prepare("INSERT INTO `{$prefix}meta` (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")->execute([(string)SCHEMA_VERSION]);
 }

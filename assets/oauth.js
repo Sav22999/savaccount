@@ -10,8 +10,11 @@ function requestFrom(search) {
   return out;
 }
 
-/** The picture of a service, or its initial on a leaning tile. */
-const logo = (c, slot = '') => html`<sav-avatar ${slot ? html`slot="${slot}"` : ''} size="lg" label="${c.name}" ${safeUrl(c.logo) ? html`image="${c.logo}" shape="square"` : html`shape="tilt" variant="primary"`}></sav-avatar>`;
+/** The logo of a service, else the icon of its website (served by this site), else its initial on a leaning tile. */
+const logo = (c, slot = '') => {
+  const image = safeUrl(c.logo) || (/^\/icon\/[a-z0-9]{24}\?(v=[a-f0-9]{12}|check)$/.test(c.icon || '') ? c.icon : '');
+  return html`<sav-avatar ${slot ? html`slot="${slot}"` : ''} size="lg" label="${c.name}" ${image ? html`image="${image}" shape="square"` : html`shape="tilt" variant="primary"`}></sav-avatar>`;
+};
 export { logo };
 
 const leave = (el, url) => { render(el, frame(t('redirecting'), '', html`<sav-spinner></sav-spinner>`)); location.replace(url); };

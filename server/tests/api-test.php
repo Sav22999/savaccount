@@ -523,7 +523,10 @@ check('icon of an unknown service', $b->call('x', null, ['path' => 'icon/' . str
 check('icons are not under /api', $b->call('x', null, ['path' => 'api/icon.get'])['http'] === 404);
 $src = fn(string $home, array $uris) => icon_source(['homepage_url' => $home, 'redirect_uris' => json_encode($uris)]);
 check('where the icon comes from', $src('https://a.example/app', ['https://b.example/cb']) === 'https://a.example/app' && $src('', ['com.example.app:/cb', 'http://127.0.0.1/cb', 'https://B.example/cb']) === 'https://b.example/'
-    && $src('', ['com.example.app:/cb']) === '');
+    && $src('', ['https://b.example/app/auth/cb']) === 'https://b.example/app/auth/' && $src('', ['com.example.app:/cb']) === '');
+check('looked for from its folder up to the root of the site', icon_levels('https://a.example/app') === ['https://a.example/app', 'https://a.example/']
+    && icon_levels('https://a.example/x/y/index.html') === ['https://a.example/x/y/index.html', 'https://a.example/x/', 'https://a.example/'] && icon_levels('https://a.example/') === ['https://a.example/']
+    && count(icon_levels('https://a.example/a/b/c/d/e/f')) === ICON_LEVELS && icon_folder('https://a.example/app') === 'https://a.example/app/' && icon_folder('https://a.example/app/i.html') === 'https://a.example/app/');
 $png = icon_png((string)file_get_contents(__DIR__ . '/../../favicon.ico'));
 $found = fn(int $ago) => q('UPDATE ' . t('client_icons') . " SET image = ?, version = 'abcdef012345', checked_at = ? WHERE client_id = ?", [$png, now_utc(-$ago), $svcId]);
 $listed = fn() => (array_values(array_filter($adm->call('admin.services')['clients'], fn($c) => $c['id'] === $svcId))[0]['icon'] ?? 'missing');

@@ -2,8 +2,10 @@
 /**
  * SavAccount — the icon of a service that has no logo of its own.
  *
- * The server takes it from the service's website (its homepage, or else the site of its first https return address):
- * the icons the page declares (apple-touch-icon, icon), then /apple-touch-icon.png and /favicon.ico. What arrives is
+ * The server takes it from the service's website (its homepage, or else the folder of its first https return address),
+ * one folder at a time, from the deepest to the root of the site (https://example.com/app/, then https://example.com/),
+ * so a service in a folder of a larger site gets its own icon and not the site's: at each level the icons its page
+ * declares (apple-touch-icon, icon), then apple-touch-icon.png and favicon.ico of that folder. What arrives is
  * never kept as it is: it is decoded and saved again as a new PNG of up to 128 px, and served from this site at
  * /icon/<client_id>. So the browser of the person contacts nobody else, and no third-party favicon service learns which
  * services people use. SVG icons are skipped (they can carry scripts).
@@ -22,18 +24,40 @@ const ICON_DAYS = 30;
 const ICON_PAGE_BYTES = 512 * 1024;    // of the homepage: the <head> is at the start
 const ICON_FILE_BYTES = 1024 * 1024;
 const ICON_SECONDS = 4;                // each request
-const ICON_BUDGET = 10;                // all the requests for one icon
-const ICON_TRIES = 5;                  // pictures tried for one icon
+const ICON_BUDGET = 12;                // all the requests for one icon
+const ICON_LEVELS = 4;                 // folders looked at, from the deepest
+const ICON_TRIES = 4;                  // pictures tried in each folder
 const ICON_DUE = '1970-01-02 00:00:00'; // checked_at of an icon to look for again at once
 
-/** The page the icon is taken from: the homepage, else the site of the first https return address; '' for apps without a site. */
+/** The page the icon is taken from: the homepage, else the folder of the first https return address; '' for apps without a site. */
 function icon_source(array $c): string
 {
     if (preg_match('~^https://~i', (string)$c['homepage_url'])) return (string)$c['homepage_url'];
     foreach (json_decode((string)$c['redirect_uris'], true) ?: [] as $u) {
-        if (is_string($u) && preg_match('~^https://~i', $u) && ($host = parse_url($u, PHP_URL_HOST))) return 'https://' . strtolower($host) . '/';
+        if (is_string($u) && preg_match('~^https://~i', $u) && ($host = parse_url($u, PHP_URL_HOST))) {
+            return 'https://' . strtolower($host) . preg_replace('~/[^/]*$~', '/', (string)(parse_url($u, PHP_URL_PATH) ?: '/'));
+        }
     }
     return '';
+}
+
+/** The folder of an address, ending with "/": /app stays a folder (/app/), /app/index.html is in /app/. */
+function icon_folder(string $url): string
+{
+    $path = (string)(parse_url($url, PHP_URL_PATH) ?: '/');
+    if (substr($path, -1) !== '/') $path = strpos((string)strrchr($path, '/'), '.') !== false ? preg_replace('~/[^/]*$~', '/', $path) : $path . '/';
+    return 'https://' . strtolower((string)parse_url($url, PHP_URL_HOST)) . $path;
+}
+
+/** The pages to look at, from the given one up to the root of its site: /a/b → /a/b, /a/, /. */
+function icon_levels(string $page): array
+{
+    $levels = [$page];
+    for ($folder = icon_folder($page); count($levels) < ICON_LEVELS - 1 && preg_match('~^(https://[^/]+)(/.*/)[^/]+/$~', $folder, $m); ) $levels[] = $folder = $m[1] . $m[2];
+    $root = icon_folder($page);
+    $root = substr($root, 0, strpos($root, '/', 8) + 1);
+    if (!in_array($root, $levels, true) && rtrim($page, '/') !== rtrim($root, '/')) $levels[] = $root;
+    return $levels;
 }
 
 /** An icon to look for again: found ICON_DAYS ago, not found a day ago, or marked by icon_refresh_all(). */
@@ -86,28 +110,36 @@ function icon_refresh_all(int $minutes = 5): void
         [ICON_DUE, now_utc(-60 * $minutes), ICON_DUE]);
 }
 
-/** Looks for the icon of a site; the PNG made again, or null. */
+/**
+ * Looks for the icon of a page, one folder at a time from its own up to the root of the site (the first folder with an
+ * icon wins); the PNG made again, or null.
+ */
 function icon_fetch(string $page): ?string
 {
     if (!function_exists('curl_init') || !function_exists('imagecreatefromstring') || !function_exists('imagepng')) return null;
     $deadline = microtime(true) + ICON_BUDGET;
-    $origin = 'https://' . strtolower((string)parse_url($page, PHP_URL_HOST));
-    $found = [];
-    $html = icon_get($page, ICON_PAGE_BYTES, $deadline, true);
-    if ($html && preg_match('~html~', $html['type'])) $found = icon_links($html['body'], $html['url']);
-    // the usual places, for sites that do not declare their icons
-    $found[] = ['url' => $origin . '/apple-touch-icon.png', 'size' => 180, 'order' => 900];
-    $found[] = ['url' => $origin . '/favicon.ico', 'size' => 32, 'order' => 901];
-    // the largest first (up to 512 px, bigger ones after), the order of the page between equals
-    usort($found, fn($a, $b) => [$a['size'] > 512, -$a['size'], $a['order']] <=> [$b['size'] > 512, -$b['size'], $b['order']]);
     $tried = [];
-    foreach ($found as $f) {
-        if (isset($tried[$f['url']]) || count($tried) >= ICON_TRIES || microtime(true) > $deadline) continue;
-        $tried[$f['url']] = true;
-        if (preg_match('~^data:image/[a-z.+-]+;base64,(.+)$~is', $f['url'], $m)) $bytes = base64_decode($m[1], true) ?: '';
-        else $bytes = (icon_get($f['url'], ICON_FILE_BYTES, $deadline, false)['body'] ?? '');
-        $png = $bytes !== '' ? icon_png($bytes) : null;
-        if ($png !== null) return $png;
+    foreach (icon_levels($page) as $level) {
+        if (microtime(true) > $deadline) break;
+        $found = [];
+        $html = icon_get($level, ICON_PAGE_BYTES, $deadline, true);
+        $folder = icon_folder($html['url'] ?? $level); // where the page really is, after its redirects
+        if ($html && preg_match('~html~', $html['type'])) $found = icon_links($html['body'], $html['url']);
+        // the largest first (up to 512 px, bigger ones after), the order of the page between equals
+        usort($found, fn($a, $b) => [$a['size'] > 512, -$a['size'], $a['order']] <=> [$b['size'] > 512, -$b['size'], $b['order']]);
+        // then the usual places of this folder, for pages that do not declare their icons
+        $found[] = ['url' => $folder . 'apple-touch-icon.png'];
+        $found[] = ['url' => $folder . 'favicon.ico'];
+        $n = 0;
+        foreach ($found as $f) {
+            if (isset($tried[$f['url']]) || $n >= ICON_TRIES || microtime(true) > $deadline) continue;
+            $tried[$f['url']] = true;
+            $n++;
+            if (preg_match('~^data:image/[a-z.+-]+;base64,(.+)$~is', $f['url'], $m)) $bytes = base64_decode($m[1], true) ?: '';
+            else $bytes = (icon_get($f['url'], ICON_FILE_BYTES, $deadline, false)['body'] ?? '');
+            $png = $bytes !== '' ? icon_png($bytes) : null;
+            if ($png !== null) return $png;
+        }
     }
     return null;
 }
@@ -156,8 +188,8 @@ function icon_public_ip(string $ip): bool
 }
 
 /**
- * GET of a public https address: [body, type, url] or null. Redirects are followed by hand (each address checked), the
- * connection goes to the IP that was checked. $cut: a longer answer is cut instead of refused (pages).
+ * GET of a public https address: [body, type, url] or null. Redirects are followed by hand (each address checked; one to
+ * http is followed over https), the connection goes to the IP that was checked. $cut: a longer answer is cut instead of refused (pages).
  */
 function icon_get(string $url, int $max, float $deadline, bool $cut): ?array
 {
@@ -196,7 +228,8 @@ function icon_get(string $url, int $max, float $deadline, bool $cut): ?array
         $next = (string)curl_getinfo($ch, CURLINFO_REDIRECT_URL);
         unset($ch);
         if ($code >= 300 && $code < 400 && $next !== '') {
-            $url = $next;
+            // many servers behind a proxy send to http (Apache adding the final "/"): asked again over https, never in clear
+            $url = preg_replace('~^http://~i', 'https://', $next);
             continue;
         }
         if ($code !== 200 || ($error && !($over && $cut))) return null;

@@ -3,6 +3,11 @@
 
 export const CHANGES = [
   {
+    version: '1.4.4', date: '2026-12-20', changes: [
+      ['fix', 'Un servizio che sta in una cartella di un sito più grande (per esempio un gioco di un portale) mostra la propria icona e non quella del sito: si cerca prima nella sua cartella, poi in quelle sopra.', 'A service that lives in a folder of a larger site (a game of a portal, for instance) shows its own icon and not the site’s: it is looked for in its folder first, then in the ones above.'],
+    ],
+  },
+  {
     version: '1.4.3', date: '2026-12-20', changes: [
       ['better', 'Un servizio senza logo mostra l’icona del suo sito invece dell’iniziale, nella pagina di accesso e tra le app collegate. L’icona la prende SavAccount e la mostra dal proprio sito: il tuo browser non contatta il servizio né altri.', 'A service without a logo shows the icon of its website instead of its initial, on the sign-in page and among the connected apps. SavAccount fetches the icon and shows it from its own site: your browser contacts neither the service nor anyone else.'],
     ],

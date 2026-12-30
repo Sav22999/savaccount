@@ -178,10 +178,11 @@ return [
         ok();
     },
 
-    /** /icon/<client_id>: the icon of a service without a logo, taken from its website (fetched now the first time). Public. */
+    /** /icon/<client_id>: the icon of a service without a logo, taken from its website (fetched now the first time); /icon/<client_id>/<app>: of an app that shares it. Public. */
     'icon.get' => function () {
         $c = client_by_id($GLOBALS['icon_client'] ?? '');
-        $png = $c ? icon_image($c) : null;
+        $app = $GLOBALS['icon_app'] ?? '';
+        $png = !$c ? null : ($app !== '' ? app_image($c, $app) : icon_image($c));
         header("Content-Security-Policy: default-src 'none'; sandbox");
         if ($png === null) {
             header('Cache-Control: no-store');

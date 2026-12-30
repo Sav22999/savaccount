@@ -24,10 +24,18 @@ function client_by_id($clientId): ?array
     return is_string($clientId) && preg_match('/^[a-z0-9]{24}$/', $clientId) ? one('SELECT * FROM ' . t('clients') . ' WHERE client_id = ?', [$clientId]) : null;
 }
 
-/** What users see of a service. */
-function public_client(array $c): array
+/**
+ * What users see of a service. With the return address of a request, a service shared by several apps is shown as the app that asks
+ * (`shared`: the site of those apps, because the permission is one for all of them). Without it, `apps` has the names of the apps that
+ * share it and `site` where they are.
+ */
+function public_client(array $c, string $redirect = ''): array
 {
-    return ['name' => $c['name'], 'description' => $c['description'], 'homepage' => $c['homepage_url'], 'logo' => $c['logo_url'], 'icon' => icon_url($c),
+    $app = $redirect !== '' ? app_face($c, $redirect) : null;
+    $names = $app ? [] : app_names($c);
+    $looks = $app ? ['name' => $app['name'], 'description' => '', 'homepage' => $app['page'], 'logo' => '', 'icon' => $app['icon']]
+        : ['name' => $c['name'], 'description' => $c['description'], 'homepage' => $c['homepage_url'], 'logo' => $c['logo_url'], 'icon' => icon_url($c)];
+    return $looks + ['shared' => $app ? (string)parse_url($app['page'], PHP_URL_HOST) : null, 'apps' => $names, 'site' => count($names) > 1 ? app_site($c) : '',
         'privacy' => $c['privacy_url'], 'terms' => $c['terms_url'], 'active' => client_on($c), 'verified' => !empty($c['verified_at'])];
 }
 

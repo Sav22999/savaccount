@@ -16,7 +16,7 @@ return [
             authz_error($req, $status === 'consent' ? 'consent_required' : ($status === 'mfa_setup' ? 'interaction_required' : 'login_required'));
         }
         // 'redirect': where the person goes back afterwards (a site, an app or a program on this device), shown on the consent
-        $out = ['status' => $status, 'client' => public_client($req['client']), 'loginHint' => $req['login_hint'], 'redirect' => redirect_target($req['redirect_uri'])];
+        $out = ['status' => $status, 'client' => public_client($req['client'], $req['redirect_uri']), 'loginHint' => $req['login_hint'], 'redirect' => redirect_target($req['redirect_uri'])];
         if ($s && in_array($status, ['consent', 'ready'], true)) {
             $g = grant_row($s, $req['client']);
             $had = $g ? explode(' ', $g['scopes']) : [];
@@ -51,8 +51,9 @@ return [
             q('INSERT INTO ' . t('grants') . ' (user_id, client_id, scopes, email_id, created_at, updated_at) VALUES (?,?,?,?,?,?)
                 ON DUPLICATE KEY UPDATE scopes = VALUES(scopes), email_id = VALUES(email_id), updated_at = VALUES(updated_at)', [$uid, $req['client']['id'], $all, $emailId, now_utc(), now_utc()]);
             // in the security log only what changed: with two addresses the page is shown at every sign-in
-            if (!$g) log_event($uid, 'app_connected', $req['client']['name']);
-            elseif ($g['scopes'] !== $all || (int)grant_email($g)['id'] !== $emailId) log_event($uid, 'app_updated', $req['client']['name']);
+            $name = app_face($req['client'], $req['redirect_uri'])['name'] ?? $req['client']['name'];
+            if (!$g) log_event($uid, 'app_connected', $name);
+            elseif ($g['scopes'] !== $all || (int)grant_email($g)['id'] !== $emailId) log_event($uid, 'app_updated', $name);
         } else {
             if ($status !== 'ready') fail('reauth', 409, ['status' => $status]);
             $now = array_intersect($req['scopes'], explode(' ', $g['scopes']));
@@ -78,7 +79,7 @@ return [
             $state = $p['state'] ?? '';
             $url = is_string($state) && $state !== '' && strlen($state) <= 1000 ? with_query($uri, ['state' => $state]) : $uri;
         }
-        ok(['client' => $client ? public_client($client) : null, 'url' => $url, 'signedIn' => session() !== null]);
+        ok(['client' => $client ? public_client($client, $url !== null ? $uri : '') : null, 'url' => $url, 'signedIn' => session() !== null]);
     },
 
     // ---------- endpoints called by the services

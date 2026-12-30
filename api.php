@@ -42,7 +42,7 @@ $method = (string)$_SERVER['REQUEST_METHOD'];
 $oidc = isset(OIDC[$path]);
 if ($oidc) $r = OIDC[$path];
 elseif (preg_match('~^picture/([A-Za-z0-9_-]{43})$~', $path, $m)) [$r, $picture_key] = ['picture.get', $m[1]];
-elseif (preg_match('~^icon/([a-z0-9]{24})$~', $path, $m)) [$r, $icon_client] = ['icon.get', $m[1]];
+elseif (preg_match('~^icon/([a-z0-9]{24})(?:/([a-f0-9]{16}))?$~', $path, $m)) [$r, $icon_client, $icon_app] = ['icon.get', $m[1], $m[2] ?? ''];
 elseif ($path === 'cron/cleanup') $r = 'cron.cleanup';
 elseif (preg_match('~^api/([a-z0-9]+(?:\.[a-zA-Z0-9]+){0,2})$~', $path, $m) && !preg_match('~^(oidc|cron|picture|icon)\.~', $m[1])) $r = $m[1];
 else fail('not_found', 404);

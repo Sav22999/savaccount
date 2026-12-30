@@ -15,6 +15,9 @@
  * request after it is due again: ICON_DAYS after it was found, a day after it was not, or when an administrator opens the
  * list of the services (icon_refresh_all). While it is fetched again the old icon stays, and it is kept if nothing better
  * comes (the site may be down for a moment).
+ *
+ * A service shared by several apps, each in a folder of its own (the games of a portal, which recognise the same person
+ * with the same identifier), shows the app that asks: see "Apps that share a service" at the end.
  */
 
 declare(strict_types=1);
@@ -28,6 +31,7 @@ const ICON_BUDGET = 12;                // all the requests for one icon
 const ICON_LEVELS = 4;                 // folders looked at, from the deepest
 const ICON_TRIES = 4;                  // pictures tried in each folder
 const ICON_DUE = '1970-01-02 00:00:00'; // checked_at of an icon to look for again at once
+const APP_BUDGET = 6;                  // all the requests for the name and the icon of an app: the person is waiting
 
 /** The page the icon is taken from: the homepage, else the folder of the first https return address; '' for apps without a site. */
 function icon_source(array $c): string
@@ -108,6 +112,7 @@ function icon_refresh_all(int $minutes = 5): void
 {
     q('UPDATE ' . t('client_icons') . ' i JOIN ' . t('clients') . " c ON c.id = i.client_id SET i.checked_at = ? WHERE c.logo_url = '' AND i.checked_at < ? AND i.checked_at > ?",
         [ICON_DUE, now_utc(-60 * $minutes), ICON_DUE]);
+    q('UPDATE ' . t('client_apps') . ' SET checked_at = ? WHERE checked_at < ? AND checked_at > ?', [ICON_DUE, now_utc(-60 * $minutes), ICON_DUE]);
 }
 
 /**
@@ -121,25 +126,32 @@ function icon_fetch(string $page): ?string
     $tried = [];
     foreach (icon_levels($page) as $level) {
         if (microtime(true) > $deadline) break;
-        $found = [];
-        $html = icon_get($level, ICON_PAGE_BYTES, $deadline, true);
-        $folder = icon_folder($html['url'] ?? $level); // where the page really is, after its redirects
-        if ($html && preg_match('~html~', $html['type'])) $found = icon_links($html['body'], $html['url']);
-        // the largest first (up to 512 px, bigger ones after), the order of the page between equals
-        usort($found, fn($a, $b) => [$a['size'] > 512, -$a['size'], $a['order']] <=> [$b['size'] > 512, -$b['size'], $b['order']]);
-        // then the usual places of this folder, for pages that do not declare their icons
-        $found[] = ['url' => $folder . 'apple-touch-icon.png'];
-        $found[] = ['url' => $folder . 'favicon.ico'];
-        $n = 0;
-        foreach ($found as $f) {
-            if (isset($tried[$f['url']]) || $n >= ICON_TRIES || microtime(true) > $deadline) continue;
-            $tried[$f['url']] = true;
-            $n++;
-            if (preg_match('~^data:image/[a-z.+-]+;base64,(.+)$~is', $f['url'], $m)) $bytes = base64_decode($m[1], true) ?: '';
-            else $bytes = (icon_get($f['url'], ICON_FILE_BYTES, $deadline, false)['body'] ?? '');
-            $png = $bytes !== '' ? icon_png($bytes) : null;
-            if ($png !== null) return $png;
-        }
+        $png = icon_of_page($level, icon_get($level, ICON_PAGE_BYTES, $deadline, true), $deadline, $tried);
+        if ($png !== null) return $png;
+    }
+    return null;
+}
+
+/** The icon of one page ($html: what icon_get() gave for it) or of its folder. $tried: the addresses already asked, never asked twice. */
+function icon_of_page(string $page, ?array $html, float $deadline, array &$tried): ?string
+{
+    $found = [];
+    $folder = icon_folder($html['url'] ?? $page); // where the page really is, after its redirects
+    if ($html && preg_match('~html~', $html['type'])) $found = icon_links($html['body'], $html['url']);
+    // the largest first (up to 512 px, bigger ones after), the order of the page between equals
+    usort($found, fn($a, $b) => [$a['size'] > 512, -$a['size'], $a['order']] <=> [$b['size'] > 512, -$b['size'], $b['order']]);
+    // then the usual places of this folder, for pages that do not declare their icons
+    $found[] = ['url' => $folder . 'apple-touch-icon.png'];
+    $found[] = ['url' => $folder . 'favicon.ico'];
+    $n = 0;
+    foreach ($found as $f) {
+        if (isset($tried[$f['url']]) || $n >= ICON_TRIES || microtime(true) > $deadline) continue;
+        $tried[$f['url']] = true;
+        $n++;
+        if (preg_match('~^data:image/[a-z.+-]+;base64,(.+)$~is', $f['url'], $m)) $bytes = base64_decode($m[1], true) ?: '';
+        else $bytes = (icon_get($f['url'], ICON_FILE_BYTES, $deadline, false)['body'] ?? '');
+        $png = $bytes !== '' ? icon_png($bytes) : null;
+        if ($png !== null) return $png;
     }
     return null;
 }
@@ -325,4 +337,115 @@ function icon_from_ico(string $b): ?GdImage
         }
     }
     return $img;
+}
+
+// ---------- Apps that share a service
+
+/**
+ * The apps of a service: the first folders of its https return addresses (https://example.com/chess/api/… → https://example.com/chess/),
+ * when they are two or more. Only for services made by administrators: the name shown comes from the page of the app, and whoever
+ * else owns a service could change it after an administrator has checked theirs.
+ */
+function app_pages(array $c): array
+{
+    $pages = [];
+    foreach (json_decode((string)$c['redirect_uris'], true) ?: [] as $u) if (is_string($u) && ($page = app_page($u)) !== '') $pages[$page] = true;
+    if (count($pages) < 2 || ($c['owner_id'] && !is_master(['id' => (int)$c['owner_id']]))) return [];
+    return array_keys($pages);
+}
+
+/** The page of the app a return address belongs to; '' when it is not in a folder. */
+function app_page(string $redirect): string
+{
+    return preg_match('~^https://([^/?#]+)(/[^/?#]+/)~i', $redirect, $m) ? 'https://' . strtolower($m[1]) . $m[2] : '';
+}
+
+function app_key(string $page): string
+{
+    return substr(hash('sha256', $page), 0, 16);
+}
+
+/**
+ * The app that asks, for a request with this return address (already checked against the ones of the service): its name, its
+ * page and its icon, as icon_url(). Null when the service is of one app, or the page does not say its name: the service is shown.
+ */
+function app_face(array $c, string $redirect): ?array
+{
+    $page = app_page($redirect);
+    if ($page === '' || !in_array($page, app_pages($c), true)) return null;
+    $row = fn() => one('SELECT name, version, checked_at, image IS NOT NULL AS found FROM ' . t('client_apps') . ' WHERE client_id = ? AND app = ?', [$c['id'], app_key($page)]);
+    $r = $row();
+    if (!$r || ($r['name'] === '' && icon_due($r))) { // the name is needed now; when only due again, the request for the icon looks for both
+        app_look($c, $page);
+        $r = $row();
+    }
+    if (!$r || $r['name'] === '') return null;
+    $icon = '/icon/' . $c['client_id'] . '/' . app_key($page);
+    return ['name' => $r['name'], 'page' => $page, 'icon' => icon_due($r) ? $icon . '?check' : ($r['found'] ? $icon . '?v=' . $r['version'] : null)];
+}
+
+/** The site of the apps of a service, when it is the same for all of them; '' otherwise. */
+function app_site(array $c): string
+{
+    $hosts = array_unique(array_map(fn($p) => (string)parse_url($p, PHP_URL_HOST), app_pages($c)));
+    return count($hosts) === 1 ? reset($hosts) : '';
+}
+
+/** The names of the apps of a service seen so far. */
+function app_names(array $c): array
+{
+    $keys = array_map('app_key', app_pages($c));
+    if (!$keys) return [];
+    $rows = all('SELECT DISTINCT name FROM ' . t('client_apps') . " WHERE client_id = ? AND name <> '' AND app IN (" . implode(',', array_fill(0, count($keys), '?')) . ') ORDER BY name', [$c['id'], ...$keys]);
+    return array_column($rows, 'name');
+}
+
+/** Looks for the name and the icon an app declares in its page; what was known stays when the page does not answer. */
+function app_look(array $c, string $page): void
+{
+    // whoever writes the row, or moves checked_at, first does it: the others go on with what there is
+    $first = q('INSERT IGNORE INTO ' . t('client_apps') . " (client_id, app, page, name, image, version, checked_at) VALUES (?, ?, ?, '', NULL, '', ?)", [$c['id'], app_key($page), $page, now_utc()])->rowCount();
+    if (!$first) {
+        $r = one('SELECT checked_at FROM ' . t('client_apps') . ' WHERE client_id = ? AND app = ?', [$c['id'], app_key($page)]);
+        if (!$r || !q('UPDATE ' . t('client_apps') . ' SET checked_at = ? WHERE client_id = ? AND app = ? AND checked_at = ?', [now_utc(), $c['id'], app_key($page), $r['checked_at']])->rowCount()) return;
+    }
+    if (!function_exists('curl_init')) return;
+    $deadline = microtime(true) + APP_BUDGET;
+    $html = icon_get($page, ICON_PAGE_BYTES, $deadline, true);
+    $name = $html && preg_match('~html~', $html['type']) ? page_app_name($html['body']) : '';
+    if ($name === '') return; // not the page of an app: neither its name nor its icon
+    q('UPDATE ' . t('client_apps') . ' SET name = ? WHERE client_id = ? AND app = ?', [$name, $c['id'], app_key($page)]);
+    $tried = [];
+    $png = function_exists('imagecreatefromstring') && function_exists('imagepng') ? icon_of_page($page, $html, $deadline, $tried) : null;
+    if ($png !== null) q('UPDATE ' . t('client_apps') . ' SET image = ?, version = ? WHERE client_id = ? AND app = ?', [$png, substr(hash('sha256', $png), 0, 12), $c['id'], app_key($page)]);
+}
+
+/** The PNG of the icon of an app, looked for again if it is due; null when there is none. */
+function app_image(array $c, string $app): ?string
+{
+    $get = fn() => one('SELECT page, image, checked_at, image IS NOT NULL AS found FROM ' . t('client_apps') . ' WHERE client_id = ? AND app = ?', [$c['id'], $app]);
+    $r = $get();
+    if (!$r || !in_array($r['page'], app_pages($c), true)) return null;
+    if (!icon_due($r)) return $r['image'];
+    app_look($c, $r['page']);
+    return $get()['image'] ?? null;
+}
+
+/** The name an app gives itself in its page (<meta name="application-name"> or "apple-mobile-web-app-title"); '' if it does not. */
+function page_app_name(string $html): string
+{
+    preg_match_all('~<meta\b[^>]*>~i', $html, $tags);
+    $names = [];
+    foreach ($tags[0] as $tag) {
+        preg_match_all('~([a-z:-]+)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>"\']+))~i', $tag, $a, PREG_SET_ORDER);
+        $attr = [];
+        foreach ($a as $x) $attr[strtolower($x[1])] ??= html_entity_decode(($x[2] ?? '') . ($x[3] ?? '') . ($x[4] ?? ''), ENT_QUOTES | ENT_HTML5);
+        $names[strtolower(trim($attr['name'] ?? ''))] ??= $attr['content'] ?? '';
+    }
+    foreach (['application-name', 'apple-mobile-web-app-title'] as $k) {
+        // one line, without control and direction characters
+        $v = trim((string)preg_replace(['~[\p{Cc}\p{Cf}]+~u', '~\s+~u'], [' ', ' '], $names[$k] ?? ''));
+        if (mb_strlen($v) >= 2 && mb_strlen($v) <= 80) return $v;
+    }
+    return '';
 }

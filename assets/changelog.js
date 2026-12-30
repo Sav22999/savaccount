@@ -3,6 +3,11 @@
 
 export const CHANGES = [
   {
+    version: '1.5.3', date: '2026-12-30', changes: [
+      ['fix', 'Quando più app dello stesso sito usano lo stesso accesso, come i giochi di Illerom, vedi il nome e l’icona dell’app che lo chiede e non quelli di un’altra. Tra le app collegate c’è l’elenco di quelle per cui vale.', 'When several apps of the same site share one sign-in, like the games of Illerom, you see the name and the icon of the app that asks and not those of another one. The connected apps list the ones it covers.'],
+    ],
+  },
+  {
     version: '1.5.2', date: '2026-12-30', changes: [
       ['fix', 'Dentro le app per iPhone la pagina dell’accesso non finisce più sotto l’orologio.', 'Inside the apps for iPhone the sign-in page no longer ends up under the clock.'],
     ],

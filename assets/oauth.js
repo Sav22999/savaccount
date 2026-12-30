@@ -13,7 +13,7 @@ function requestFrom(search) {
 
 /** The logo of a service, else the icon of its website (served by this site), else its initial on a leaning tile. */
 const logo = (c, slot = '') => {
-  const image = safeUrl(c.logo) || (/^\/icon\/[a-z0-9]{24}\?(v=[a-f0-9]{12}|check)$/.test(c.icon || '') ? c.icon : '');
+  const image = safeUrl(c.logo) || (/^\/icon\/[a-z0-9]{24}(\/[a-f0-9]{16})?\?(v=[a-f0-9]{12}|check)$/.test(c.icon || '') ? c.icon : '');
   return html`<sav-avatar ${slot ? html`slot="${slot}"` : ''} size="lg" label="${c.name}" ${image ? html`image="${image}" shape="square"` : html`shape="tilt" variant="primary"`}></sav-avatar>`;
 };
 export { logo };
@@ -80,8 +80,9 @@ function consent(el, r, { request, deny, again }, picked = null) {
   const to = r.redirect || {};
   const back = ownApp ? ['smartphone', t('consent_back_asker')] : to.kind === 'web' ? ['globe', t('consent_back_web', { host: to.name })] : to.kind === 'app' ? ['smartphone', t('consent_back_app', { app: to.name })] : ['monitor', t('consent_back_device')];
   // allowed before, and with which address (with two or more addresses this page comes back at every sign-in)
-  const was = r.authorized;
-  const before = was ? ['badge-check', t('consent_authorized', { name: c.name, email: was.email }), was.since ? t('consent_since', { date: date(was.since) }) : ''] : ['sparkles', t('consent_first', { name: c.name })];
+  // `shared`: the permission is one for several apps of the same site, and says so
+  const was = r.authorized, one = c.shared ? '_shared' : '';
+  const before = was ? ['badge-check', t('consent_authorized' + one, { name: c.name, email: was.email, host: c.shared }), was.since ? t('consent_since', { date: date(was.since) }) : ''] : ['sparkles', t('consent_first' + one, { name: c.name, host: c.shared })];
   const usedHere = (e) => (was && e.email === was.email ? ` · ${t('email_used_here')}` : '');
   const warning = c.verified ? '' : html`<sav-alert variant="warning" heading="${t('unverified')}">${t('unverified_consent', { name: c.name })}</sav-alert>`;
   const which = html`<sav-select id="shareEmail" label="${t('which_email')}" value="${emailId}" sheet-on-mobile>${r.emails.map((e) => html`<option value="${e.id}">${e.email}${usedHere(e)}</option>`)}</sav-select>`;

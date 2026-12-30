@@ -58,7 +58,7 @@ function serviceCards(el, clients, { master, again }) {
     <div class="stack">${c.blocked && !master ? html`<sav-alert variant="danger">${t('svc_blocked_text')}</sav-alert>` : ''}${!c.verified && !master ? html`<sav-alert variant="warning">${t('svc_unverified_text')}</sav-alert>` : ''}
     ${copyField('client_id', c.clientId)}
     <div class="tags">${c.required.map((s) => html`<sav-tag variant="primary">${s}</sav-tag>`)}${c.optional.map((s) => html`<sav-tag>${s}</sav-tag>`)}${c.require2fa ? html`<sav-tag variant="success">2FA</sav-tag>` : ''}<sav-tag>${c.type}</sav-tag></div>
-    ${master && c.redirectUris?.length ? html`<p class="muted small break">${c.redirectUris.join(' · ')}</p>` : ''}</div>
+    ${master && c.redirectUris?.length ? html`<p class="muted small break">${c.redirectUris.join(' · ')}</p>` : ''}${c.apps?.length ? html`<p class="muted small">${t('svc_apps', { apps: c.apps.join(', ') })}</p>` : ''}</div>
     <div slot="footer" class="actions"><sav-button size="sm" appearance="ghost" variant="danger" data-delete>${t('svc_delete')}</sav-button>${c.type === 'confidential' ? html`<sav-button size="sm" appearance="outline" variant="neutral" data-secret>${t('svc_secret')}</sav-button>` : ''}
       ${master ? html`<sav-button size="sm" appearance="outline" variant="${c.blocked ? 'success' : 'danger'}" data-block>${c.blocked ? t('svc_unblock') : t('svc_block')}</sav-button>
         <sav-button size="sm" appearance="${c.verified ? 'outline' : 'solid'}" variant="${c.verified ? 'neutral' : 'success'}" data-verify>${c.verified ? t('svc_unverify') : t('svc_verify')}</sav-button>` : ''}

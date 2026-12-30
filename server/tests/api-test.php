@@ -13,6 +13,7 @@ require __DIR__ . '/../lib/bootstrap.php';
 require __DIR__ . '/../lib/totp.php';
 require __DIR__ . '/../lib/webauthn.php';
 require __DIR__ . '/../lib/icons.php';
+require_once __DIR__ . '/../lib/oidc.php';
 if (!credentials() || !cfg('debug') || substr((string)cfg('name'), -5) !== '_test') exit("Only on a throwaway database (…_test, debug on).\n");
 $url = (string)getenv('SAVACCOUNT_TEST_URL');
 $dump = (string)getenv('SAVACCOUNT_MAIL_DUMP');
@@ -550,6 +551,37 @@ check('a new site: the old icon goes, the new one is looked for', $x['icon'] ===
 q('UPDATE ' . t('client_icons') . ' SET checked_at = ? WHERE client_id = ?', [now_utc(-7200), $svcId]);
 check('icons not found are looked for again from the list too', $listed() === "/icon/$cid?check" && $adm->call('services.save', ['id' => $svcId] + $svc)['client']['icon'] === null && $iconRow()['checked_at'] > now_utc(-60));
 $adm->call('services.save', ['id' => $svcId] + $svc);
+
+// ---------- apps that share a service (…/one/, …/two/): the one that asks is shown, only for services of administrators
+$shared = ['redirect_uris' => json_encode(['https://demo.example/one/api/?r=cb', 'https://Demo.example/one/other', 'https://demo.example/two/api/?r=cb', 'https://demo.example/cb', 'http://127.0.0.1/three/cb']), 'owner_id' => null];
+check('the apps of a service', app_pages($shared) === ['https://demo.example/one/', 'https://demo.example/two/'], app_pages($shared));
+check('one folder is not a shared service', app_pages(['redirect_uris' => json_encode(['https://demo.example/api/a', 'https://demo.example/api/b', 'https://demo.example/cb']), 'owner_id' => null]) === []);
+$carlId = (int)one('SELECT user_id FROM ' . t('emails') . " WHERE email <> 'admin@example.test' ORDER BY id LIMIT 1")['user_id'];
+check('not for the services of other people', app_pages(['owner_id' => $carlId] + $shared) === []);
+check('the name an app gives itself', page_app_name('<meta content="Prism &amp; Mine" name=\'apple-mobile-web-app-title\'><title>x</title>') === 'Prism & Mine' && page_app_name("<meta name=\"Application-Name\" content=\" A\n B\u{202E} \"><meta name=apple-mobile-web-app-title content=Other>") === 'A B'
+    && page_app_name('<title>Only a title</title>') === '' && page_app_name('<meta name="application-name" content="' . str_repeat('x', 81) . '">') === '');
+$svc2 = ['name' => 'Games', 'logo' => 'https://demo.example/logo.png', 'redirectUris' => ['https://demo.example/one/api/?r=cb', 'https://demo.example/two/api/?r=cb']] + $svc;
+$g = $adm->call('services.save', $svc2)['client'];
+$ask = fn(string $app) => (new Browser('192.0.2.96'))->call('oauth.check', ['request' => ['client_id' => $g['clientId'], 'redirect_uri' => "https://demo.example/$app/api/?r=cb", 'response_type' => 'code', 'scope' => 'openid', 'state' => 's', 'code_challenge' => str_repeat('a', 43), 'code_challenge_method' => 'S256']])['client'] ?? null;
+$x = $ask('one');
+check('the page of the app does not answer: the service is shown', $x['name'] === 'Games' && $x['shared'] === null && $x['logo'] === 'https://demo.example/logo.png', $x);
+q('UPDATE ' . t('client_apps') . " SET name = 'One', image = ?, version = 'abcdef012345' WHERE client_id = ?", [$png, $g['id']]);
+$x = $ask('one');
+$k = app_key('https://demo.example/one/');
+check('the app that asks', $x['name'] === 'One' && $x['shared'] === 'demo.example' && $x['logo'] === '' && $x['homepage'] === 'https://demo.example/one/' && $x['icon'] === "/icon/{$g['clientId']}/$k?v=abcdef012345", $x);
+check('another app of the same service is not that one', $ask('two')['name'] === 'Games');
+check('its icon', ($x = $b->call('x', null, ['path' => "icon/{$g['clientId']}/$k?v=abcdef012345"]))['http'] === 200 && $x['raw'] === $png);
+check('no icon for an app that is not of the service', $b->call('x', null, ['path' => "icon/{$g['clientId']}/" . str_repeat('0', 16)])['http'] === 404 && $b->call('x', null, ['path' => "icon/$cid/$k"])['http'] === 404);
+q('UPDATE ' . t('client_apps') . ' SET checked_at = ? WHERE client_id = ?', [now_utc(-31 * 86400), $g['id']]);
+check('due again: its name stays, the icon is looked for', $ask('one')['icon'] === "/icon/{$g['clientId']}/$k?check" && $b->call('x', null, ['path' => "icon/{$g['clientId']}/$k?check"])['raw'] === $png && $ask('one')['icon'] === "/icon/{$g['clientId']}/$k?v=abcdef012345");
+check('the administrators see its apps', (array_values(array_filter($adm->call('admin.services')['clients'], fn($c) => $c['id'] === $g['id']))[0]['apps'] ?? null) === ['One']);
+q('INSERT INTO ' . t('client_apps') . " (client_id, app, page, name, checked_at) VALUES (?, ?, 'https://demo.example/two/', 'Two', ?) ON DUPLICATE KEY UPDATE name = VALUES(name)", [$g['id'], app_key('https://demo.example/two/'), now_utc()]);
+$x = public_client(client_row($g['id']));
+check('outside a request: the apps and their site', $x['name'] === 'Games' && $x['apps'] === ['One', 'Two'] && $x['site'] === 'demo.example' && $x['shared'] === null, $x);
+$adm->call('services.save', ['id' => $g['id'], 'redirectUris' => ['https://demo.example/one/api/?r=cb']] + $svc2);
+check('no longer shared: the service is shown', $ask('one')['name'] === 'Games' && $b->call('x', null, ['path' => "icon/{$g['clientId']}/$k"])['http'] === 404);
+$adm->call('services.delete', ['id' => $g['id'], 'confirm' => 'Games']);
+check('its apps go with it', one('SELECT COUNT(*) AS n FROM ' . t('client_apps') . ' WHERE client_id = ?', [$g['id']])['n'] == 0);
 
 // ---------- authorization
 $verifier = b64u(random_bytes(40));

@@ -275,9 +275,15 @@ export async function securityView(el) {
   $$('[data-end]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => { const s = sessions.find((x) => x.id === Number(b.dataset.end)); await sure(t('end'), t('end_text', { device: s.device }), t('end')); await api('sessions.revoke', { id: s.id }); toast(t('ended')); await again(); })));
 }
 
+/** The apps that share a service, by name: what is given or taken away is for all of them. */
+const sharedBy = (c) => (c.apps || []).join(', ');
+/** A service as this person knows it: when several apps of a site share it, those apps and not the one it is named after. */
+const known = (c) => (c.site ? { ...c, name: t('apps_of', { host: c.site }), homepage: `https://${c.site}/` } : c);
+const face = (c) => (c.site ? { icon: 'blocks' } : { prefix: logo(c, 'prefix') });
+
 /** On phones and tablets: the services in a list; what each one gets opens in a sheet. */
 function appRows(el, apps, emails, { save, revoke }) {
-  render(el, html`${title(t('nav_apps'))}${apps.length ? group('', apps.map((a) => tap({ prefix: logo(a.client, 'prefix'), title: a.client.name, text: [!a.client.active && t('suspended'), !a.client.verified && t('unverified'), a.lastUsedAt ? t('last_seen', { date: dateTime(a.lastUsedAt) }) : t('connected_on', { date: date(a.createdAt) })].filter(Boolean).join(' · '), attr: `data-app="${Number(a.id)}"` })), t('apps_text'))
+  render(el, html`${title(t('nav_apps'))}${apps.length ? group('', apps.map((a) => tap({ ...face(a.client), title: a.client.name, text: [sharedBy(a.client), !a.client.active && t('suspended'), !a.client.verified && t('unverified'), a.lastUsedAt ? t('last_seen', { date: dateTime(a.lastUsedAt) }) : t('connected_on', { date: date(a.createdAt) })].filter(Boolean).join(' · '), attr: `data-app="${Number(a.id)}"` })), t('apps_text'))
     : html`<sav-empty-state icon="blocks" heading="${t('apps_none')}" text="${t('apps_none_text')}"></sav-empty-state>`}`);
   $$('[data-app]', el).forEach((b) => b.addEventListener('click', () => act(b, async () => {
     const a = apps.find((x) => x.id === Number(b.dataset.app)), mail = a.scopes.includes('email') || a.optional.includes('email'), some = a.optional.length || mail;
@@ -286,6 +292,7 @@ function appRows(el, apps, emails, { save, revoke }) {
       await dialog({
         label: a.client.name, ok: some ? t('save') : t('close'), cancel: !!some,
         body: html`${a.client.verified ? '' : html`<sav-alert variant="warning" heading="${t('unverified')}">${t('unverified_consent', { name: a.client.name })}</sav-alert>`}
+          ${sharedBy(a.client) ? html`<p class="muted">${t('apps_shared', { apps: sharedBy(a.client) })}</p>` : ''}
           ${group(t('shares'), html`${a.scopes.filter((s) => !a.optional.includes(s)).map((s) => tap({ still: true, icon: 'check', title: t('scope_' + s) }))}`, t('connected_on', { date: date(a.createdAt) }))}
           ${a.optional.length ? html`<section class="group"><h2>${t('consent_optional')}</h2><div class="rows">${a.optional.map((s) => html`<sav-switch class="pick" data-scope="${s}" ${a.scopes.includes(s) ? html`checked` : ''}>${t('scope_' + s)}</sav-switch>`)}</div></section>` : ''}
           ${mail ? html`<sav-select data-email label="${t('email_shared')}" value="${a.emailId}" sheet-on-mobile>${emails.map((e) => html`<option value="${e.id}">${e.email}</option>`)}</sav-select>` : ''}
@@ -302,7 +309,7 @@ function appRows(el, apps, emails, { save, revoke }) {
 }
 
 export async function appsView(el) {
-  const { apps, emails } = await api('apps.list');
+  const { apps: list, emails } = await api('apps.list'), apps = list.map((a) => ({ ...a, client: known(a.client) }));
   const save = (a, box) => api('apps.update', { id: a.id, scopes: $$('[data-scope]', box).filter((s) => s.checked).map((s) => s.dataset.scope), emailId: Number($('[data-email]', box)?.value || a.emailId) });
   const revoke = async (id, name) => {
     await confirmBox(t('disconnect'), t('disconnect_text', { name }), t('disconnect'));
@@ -310,8 +317,8 @@ export async function appsView(el) {
   };
   if (touch.matches) return appRows(el, apps, emails, { save, revoke });
   render(el, html`${head(t('nav_apps'), t('apps_text'))}${apps.length ? html`<sav-grid min="22rem" gap="1.6rem" align="start">${apps.map((a) => html`<sav-card data-app="${a.id}">
-    <sav-list slot="header" appearance="plain" class="flat">${row({ prefix: logo(a.client, 'prefix'), title: html`${a.client.name} ${a.client.active ? '' : html`<sav-badge variant="warning" appearance="soft">${t('suspended')}</sav-badge>`}${a.client.verified ? '' : html` <sav-badge variant="warning" appearance="outline">${t('unverified')}</sav-badge>`}`, text: `${t('connected_on', { date: date(a.createdAt) })} · ${t('last_seen', { date: dateTime(a.lastUsedAt) })}` })}</sav-list>
-    <div class="stack"><div><sav-label appearance="soft">${t('shares')}</sav-label><sav-list appearance="plain" class="points">${a.scopes.filter((s) => !a.optional.includes(s)).map((s) => row({ icon: 'check', title: t('scope_' + s), text: t('always') }))}</sav-list></div>
+    <sav-list slot="header" appearance="plain" class="flat">${row({ ...face(a.client), title: html`${a.client.name} ${a.client.active ? '' : html`<sav-badge variant="warning" appearance="soft">${t('suspended')}</sav-badge>`}${a.client.verified ? '' : html` <sav-badge variant="warning" appearance="outline">${t('unverified')}</sav-badge>`}`, text: `${t('connected_on', { date: date(a.createdAt) })} · ${t('last_seen', { date: dateTime(a.lastUsedAt) })}` })}</sav-list>
+    <div class="stack">${sharedBy(a.client) ? html`<p class="muted small">${t('apps_shared', { apps: sharedBy(a.client) })}</p>` : ''}<div><sav-label appearance="soft">${t('shares')}</sav-label><sav-list appearance="plain" class="points">${a.scopes.filter((s) => !a.optional.includes(s)).map((s) => row({ icon: 'check', title: t('scope_' + s), text: t('always') }))}</sav-list></div>
     ${a.optional.length ? html`<div class="stack tight">${a.optional.map((s) => html`<sav-switch data-scope="${s}" ${a.scopes.includes(s) ? html`checked` : ''}>${t('scope_' + s)}</sav-switch>`)}</div>` : ''}
     ${a.scopes.includes('email') || a.optional.includes('email') ? html`<sav-select data-email label="${t('email_shared')}" value="${a.emailId}" sheet-on-mobile>${emails.map((e) => html`<option value="${e.id}">${e.email}</option>`)}</sav-select>` : ''}</div>
     <div slot="footer" class="actions">${safeUrl(a.client.homepage) ? html`<sav-button size="sm" appearance="ghost" variant="neutral" href="${a.client.homepage}" target="_blank" rel="noopener noreferrer"><sav-icon slot="prefix" name="external-link"></sav-icon>${t('visit')}</sav-button>` : ''}<sav-button size="sm" appearance="outline" variant="danger" data-revoke>${t('disconnect')}</sav-button><sav-button size="sm" data-save>${t('save')}</sav-button></div></sav-card>`)}</sav-grid>`

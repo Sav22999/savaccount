@@ -15,6 +15,7 @@
  * clients         the services that can use SavAccount: made by a user (owner_id) or by an administrator (owner_id NULL);
  *                 verified_at = checked by an administrator, blocked_at = stopped by an administrator
  * client_icons    the icon of a service without a logo, taken from its website (a PNG made again by the server; image NULL = none found)
+ * client_apps     the apps that share a service, by the folder of their return address: name and icon, taken from their page (name '' = none found)
  * grants          what a user shares with a service; picture_key is the address of the picture for that service
  * codes, tokens   OAuth authorization codes, access and refresh tokens (hashed)
  * signing_keys    RSA keys that sign the ID tokens (private part encrypted)
@@ -190,6 +191,17 @@ function schema_statements(string $p): array
             `checked_at` DATETIME NOT NULL,
             " . $fk('ci_client', 'client_id', 'clients') . "
         ) $e",
+        "CREATE TABLE IF NOT EXISTS `{$p}client_apps` (
+            `client_id` INT UNSIGNED NOT NULL,
+            `app` CHAR(16) $bin NOT NULL,
+            `page` VARCHAR(500) NOT NULL,
+            `name` VARCHAR(80) NOT NULL DEFAULT '',
+            `image` MEDIUMBLOB NULL,
+            `version` CHAR(12) $bin NOT NULL DEFAULT '',
+            `checked_at` DATETIME NOT NULL,
+            PRIMARY KEY (`client_id`, `app`),
+            " . $fk('ca_client', 'client_id', 'clients') . "
+        ) $e",
         "CREATE TABLE IF NOT EXISTS `{$p}grants` (
             `id` INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
             `user_id` INT UNSIGNED NOT NULL,
@@ -302,6 +314,11 @@ function migrate_v6(PDO $pdo, string $p): void
 {
 }
 
+/** Version 7: apps that share a service (their table is created above). */
+function migrate_v7(PDO $pdo, string $p): void
+{
+}
+
 function install_schema(PDO $pdo, string $prefix): void
 {
     foreach (schema_statements($prefix) as $sql) $pdo->exec($sql);
@@ -310,5 +327,6 @@ function install_schema(PDO $pdo, string $prefix): void
     migrate_v4($pdo, $prefix);
     migrate_v5($pdo, $prefix);
     migrate_v6($pdo, $prefix);
+    migrate_v7($pdo, $prefix);
     $pdo->prepare("INSERT INTO `{$prefix}meta` (k, v) VALUES ('schema_version', ?) ON DUPLICATE KEY UPDATE v = VALUES(v)")->execute([(string)SCHEMA_VERSION]);
 }

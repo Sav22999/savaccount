@@ -1,5 +1,5 @@
 <?php
-/** SavAccount — the upgrade of an existing database (version 1 → 6), only on a throwaway one ("…_test"). */
+/** SavAccount — the upgrade of an existing database (version 1 → 7), only on a throwaway one ("…_test"). */
 declare(strict_types=1);
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../lib/bootstrap.php';
@@ -13,10 +13,11 @@ if ($cols()) {
     try { $pdo->exec("ALTER TABLE `{$p}clients` DROP FOREIGN KEY `fk_{$p}cl_owner`"); } catch (PDOException $e) {}
     foreach (['owner_id', 'verified_at', 'blocked_at'] as $col) try { $pdo->exec("ALTER TABLE `{$p}clients` DROP COLUMN `$col`"); } catch (PDOException $e) {}
 }
-$pdo->exec("SET FOREIGN_KEY_CHECKS = 0"); $pdo->exec("TRUNCATE `{$p}clients`"); $pdo->exec("DROP TABLE IF EXISTS `{$p}passkeys`"); $pdo->exec("DROP TABLE IF EXISTS `{$p}pictures`");
+$pdo->exec("SET FOREIGN_KEY_CHECKS = 0"); $pdo->exec("TRUNCATE `{$p}clients`"); $pdo->exec("DROP TABLE IF EXISTS `{$p}passkeys`"); $pdo->exec("DROP TABLE IF EXISTS `{$p}pictures`"); $pdo->exec("DROP TABLE IF EXISTS `{$p}client_apps`");
 try { $pdo->exec("ALTER TABLE `{$p}grants` DROP COLUMN `picture_key`"); } catch (PDOException $e) {} $pdo->exec("TRUNCATE `{$p}challenges`"); $pdo->exec("SET FOREIGN_KEY_CHECKS = 1");
 $pdo->exec("ALTER TABLE `{$p}challenges` MODIFY `kind` ENUM('register','login','email','reset','email2fa') NOT NULL");
 $icons = fn() => (string)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$p}client_icons'")->fetchColumn();
+$apps = fn() => (string)$pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$p}client_apps'")->fetchColumn();
 $v3 = fn() => $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$p}passkeys'")->fetchColumn() . ' passkeys table, kinds '
     . $pdo->query("SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$p}challenges' AND COLUMN_NAME = 'kind'")->fetchColumn()
     . ', ' . $pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$p}pictures'")->fetchColumn() . ' pictures table, '
@@ -30,4 +31,4 @@ $old = $pdo->query("SELECT verified_at, owner_id, blocked_at FROM `{$p}clients` 
 $fk = $pdo->query("SELECT COUNT(*) FROM information_schema.REFERENTIAL_CONSTRAINTS WHERE CONSTRAINT_SCHEMA = DATABASE() AND CONSTRAINT_NAME = 'fk_{$p}cl_owner'")->fetchColumn();
 echo 'after: [', $cols(), "] schema v$v, {$icons()} icons table, old service verified at {$old['verified_at']}, owner ", var_export($old['owner_id'], true), ", foreign key $fk\n";
 echo '       ', $v3(), "\n";
-echo ($v === '6' && $icons() === '1' && strpos($v3(), "'qr'") !== false && strpos($v3(), '1 pictures table, 1 grants.picture_key') !== false && $old['verified_at'] === '2026-11-20 10:00:00' && $old['owner_id'] === null && $fk == 1 && strpos($v3(), "1 passkeys table") === 0 && strpos($v3(), "'passkey'") !== false) ? "upgrade OK\n" : "UPGRADE FAILED\n";
+echo ($v === '7' && $icons() === '1' && $apps() === '1' && strpos($v3(), "'qr'") !== false && strpos($v3(), '1 pictures table, 1 grants.picture_key') !== false && $old['verified_at'] === '2026-11-20 10:00:00' && $old['owner_id'] === null && $fk == 1 && strpos($v3(), "1 passkeys table") === 0 && strpos($v3(), "'passkey'") !== false) ? "upgrade OK\n" : "UPGRADE FAILED\n";

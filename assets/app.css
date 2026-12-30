@@ -53,6 +53,9 @@ main.wide { max-width: 1180px; margin: 0 auto; padding: clamp(1.2rem, 4vw, 3rem)
 .around { display: contents; }
 /* only on phones / not on phones (see the end of the file) */
 #app .small-only, .auth > .legal { display: none; }
+/* only inside an app that has found SavAccount on the device (auth.js, openApp) */
+:root:not([data-savaccount-installed]) .open-app { display: none; }
+.open-app > p { margin: .45rem 0 0; text-align: center; }
 /* the halves of a form that a phone shows one at a time */
 .part { display: contents; }
 
@@ -505,6 +508,10 @@ sav-otp::part(label) { justify-content: center; text-align: center; }
   .sign-in { column-gap: .2rem; }
   .sign-in > :is(.forgot, sav-checkbox) { --sav-font-size-md: .9375rem; }
   .auth-body > .other-way { grid-area: 3 / 1; align-self: start; }
+  [data-savaccount-installed] .screen .auth-card:has(.sign-in)::part(body) { grid-template-rows: auto auto auto 1fr; }
+  [data-savaccount-installed] .auth-body > .sign-in { grid-area: 2 / 2 / 5 / 3; }
+  .auth-body > .open-app { grid-area: 3 / 1; }
+  [data-savaccount-installed] .auth-body > .other-way { grid-area: 4 / 1; }
   /* little height: only the index of the docs stays in sight */
   #app:has(main.wide) :is(sav-header, .bar) { position: relative; }
   #app .toc { top: 0; }

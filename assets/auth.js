@@ -24,6 +24,11 @@ const frame = (title, sub, body, foot = '', top = '') => html`<div class="auth">
 export { frame };
 /** What a phone shows above the title: the logo, or an icon on a leaning tile. */
 const mark = html`<div class="pair small-only"><img src="/assets/logo.svg" alt="" width="52" height="52"></div>`;
+/**
+ * The way to the SavAccount app, for a page open inside another app (Illerom, SavOffice). A page cannot know what is on the device: that app
+ * says it (data-savaccount-installed on <html>, see app.css) and, when the page goes to /open-app, hands the same request to SavAccount.
+ */
+export const openApp = (el) => $('[data-app]', el)?.addEventListener('click', () => { location.href = '/open-app' + location.search; });
 export const emblem = (icon) => html`<div class="emblem small-only"><sav-icon name="${icon}"></sav-icon></div>`;
 
 const pwField = (name, label, help, key = 'go') => html`<sav-input name="${name}" type="password" password-toggle label="${label}" ${help ? html`help="${help}"` : ''} required autocomplete="new-password" enterkeyhint="${key}" maxlength="128"></sav-input>`;
@@ -36,7 +41,7 @@ const mailField = (hint = '', key = 'go') => html`<sav-input name="email" type="
 export function loginView(el, { done, client, hint = '', top = mark, cancel }) {
   const start = () => {
     if (cancel) lead('cancel', cancel);
-    render(el, frame(t('login_title'), client ? t('login_to', { name: client.name }) : '', html`<form class="stack sign-in">
+    render(el, frame(t('login_title'), client ? t('login_to', { name: client.name }) : '', html`${client ? html`<div class="open-app"><sav-button type="button" block size="lg" appearance="soft" data-app><sav-icon slot="prefix" name="smartphone"></sav-icon>${t('open_app')}</sav-button><p class="muted small">${t('open_app_why')}</p></div>` : ''}<form class="stack sign-in">
         ${mailField(hint, 'next')}
         <sav-input name="password" type="password" password-toggle label="${t('password')}" required autocomplete="current-password" enterkeyhint="go" maxlength="128"></sav-input>
         <sav-checkbox name="remember"><span class="big-only">${t('remember')}</span><span class="small-only">${t('remember_short')}</span></sav-checkbox>
@@ -46,6 +51,7 @@ export function loginView(el, { done, client, hint = '', top = mark, cancel }) {
         <sav-button type="button" class="other-way" block appearance="outline" variant="neutral" data-qr><sav-icon slot="prefix" name="qr-code"></sav-icon>${t('qr_login')}</sav-button>`,
     html`<span class="muted">${t('no_account')}</span><sav-button appearance="soft" href="/register" data-keep>${t('register')}</sav-button>`, top));
     $$('[data-keep]', el).forEach((b) => b.addEventListener('click', keep));
+    openApp(el);
     $('[data-qr]', el).addEventListener('click', (e) => act(e.currentTarget, () => qr(true)));
     onSubmit($('form', el), async (d) => {
       const r = await api('auth.login', d);

@@ -8,6 +8,7 @@ One account to sign in to many services, deciding what each one gets: an OpenID 
 | Path | What |
 | --- | --- |
 | `index.html`, `assets/` | The site: plain JavaScript modules, no build step, Italian and English |
+| `assets/phone.js` | Phones and tablets: which screen this is (`phone`, `touch`; the same queries are in `assets/app.css`), the bar at the top, the steps of a flow in the history (back undoes one), the keyboard. With a mouse the pages do not change |
 | `assets/vendor/` | [SavComponents](https://savcomponents.com) 1.1.0 (Tilt style) and its icons, copied here so the pages only run scripts of this domain |
 | `api.php` | The only entrance to the server: `/api/*`, `/oauth/*`, `/.well-known/*`, `/cron/cleanup`. Session in a HttpOnly cookie, cross-site requests refused |
 | `server/` | Code and settings, never served: accounts, two-step verification, services, OpenID Connect. `server/tests/` has the end-to-end test |

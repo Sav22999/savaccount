@@ -1,6 +1,7 @@
 // SavAccount — public pages: landing, privacy, terms, logos, what's new, not found.
 import { t } from './i18n.js';
-import { html, render, lang, date, row } from './core.js';
+import { html, render, $, $$, lang, date, row, tap } from './core.js';
+import { phone, touch } from './phone.js';
 import { CHANGES } from './changelog.js';
 
 export function landingView(el) {
@@ -8,10 +9,18 @@ export function landingView(el) {
   render(el, html`<section class="hero"><div class="stack"><sav-heading level="1" class="hero-title">${t('tagline')}</sav-heading><p class="lead">${t('landing_text')}</p>
       <div class="actions start"><sav-button size="lg" href="/register">${t('register')}</sav-button><sav-button size="lg" appearance="outline" variant="neutral" href="/login">${t('login')}</sav-button></div></div>
       <div class="hero-art" aria-hidden="true"><img src="/assets/logo.svg" alt="" width="320" height="320"></div></section>
-    <sav-grid min="14rem" gap="1.8rem" class="features">${f('shield-check', 'f2')}${f('badge-check', 'f1')}${f('at-sign', 'f3')}${f('eye', 'f4')}</sav-grid>`);
+    <sav-grid min="14rem" gap="1.8rem" class="features big-only">${f('shield-check', 'f2')}${f('badge-check', 'f1')}${f('at-sign', 'f3')}${f('eye', 'f4')}</sav-grid>
+    <sav-list class="rows features small-only">${[['shield-check', 'f2'], ['badge-check', 'f1'], ['at-sign', 'f3'], ['eye', 'f4']].map(([icon, k]) => tap({ still: true, icon, title: t(k), text: t(k + 's') }))}</sav-list>`);
 }
 
-const doc = (el, title, sections) => render(el, html`<sav-container size="md" padding="none"><article class="doc"><sav-heading level="1" size="2" marker>${title}</sav-heading>${sections.map(([h, ...ps]) => html`<section><sav-heading level="2" size="3">${h}</sav-heading>${ps.map((p) => html`<p>${p}</p>`)}</section>`)}</article></sav-container>`);
+/** A long text. Phones and tablets have its index at the top (not in the sheet that opens over a form). */
+function doc(el, title, sections) {
+  const index = touch.matches && !el.closest('sav-dialog') ? html`<sav-details class="index" ${phone.matches ? '' : html`open`}><span slot="summary">${t('contents')}</span><ol>${sections.map(([h], i) => html`<li><a href="#s${i + 1}">${h}</a></li>`)}</ol></sav-details>` : '';
+  render(el, html`<sav-container size="md" padding="none"><article class="doc text"><sav-heading level="1" size="2" marker>${title}</sav-heading>${index}${sections.map(([h, ...ps], i) => html`<section id="s${i + 1}"><sav-heading level="2" size="3">${h}</sav-heading>${ps.map((p) => html`<p>${p}</p>`)}</section>`)}</article></sav-container>`);
+  // the address follows, but the page stays one step of the history: the arrow of the bar still goes to the page before
+  $$('.index a', el).forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); history.replaceState(history.state, '', a.hash); $(a.hash, el).scrollIntoView(); }));
+  if (index && /^#s\d+$/.test(location.hash)) $(location.hash, el)?.scrollIntoView();
+}
 
 export function privacyView(el) {
   doc(el, 'Privacy', lang() === 'it' ? [
@@ -78,10 +87,14 @@ const KINDS = [['new', 'sparkles'], ['better', 'circle-check'], ['fix', 'wrench'
 /** /changelog: the versions, newest first, their changes grouped by kind. */
 export function changelogView(el) {
   const en = lang() === 'en' ? 2 : 1;
+  const changes = (v) => KINDS.filter(([k]) => v.changes.some((c) => c[0] === k)).map(([k, icon]) => html`<sav-heading level="3" size="5">${t('change_' + k)}</sav-heading>
+        <sav-list appearance="plain" class="points">${v.changes.filter((c) => c[0] === k).map((c) => row({ icon, title: c[en] }))}</sav-list>`);
+  const day = (v) => html`<time class="muted small" datetime="${v.date}">${date(v.date + 'T12:00:00Z')}</time>`;
+  // phones and tablets: the version of today open, the others closed under their number
+  const closed = (v) => html`<sav-details appearance="plain" id="v${v.version}"><span slot="summary" class="version-head">${t('version', { v: v.version })}${day(v)}</span>${changes(v)}</sav-details>`;
   render(el, html`<sav-container size="md" padding="none"><article class="doc changelog"><sav-heading level="1" size="2" marker subtitle="${t('changelog_text')}">${t('changelog')}</sav-heading>
-    ${CHANGES.map((v, i) => html`<section id="v${v.version}"><div class="version-head"><sav-heading level="2" size="3">${t('version', { v: v.version })}</sav-heading>${i === 0 ? html`<sav-badge appearance="soft" variant="success">${t('current_version')}</sav-badge>` : ''}<time class="muted small" datetime="${v.date}">${date(v.date + 'T12:00:00Z')}</time></div>
-      ${KINDS.filter(([k]) => v.changes.some((c) => c[0] === k)).map(([k, icon]) => html`<sav-heading level="3" size="5">${t('change_' + k)}</sav-heading>
-        <sav-list appearance="plain" class="points">${v.changes.filter((c) => c[0] === k).map((c) => row({ icon, title: c[en] }))}</sav-list>`)}</section>`)}
+    ${CHANGES.map((v, i) => (i && touch.matches ? closed(v) : html`<section id="v${v.version}"><div class="version-head"><sav-heading level="2" size="3">${t('version', { v: v.version })}</sav-heading>${i === 0 ? html`<sav-badge appearance="soft" variant="success">${t('current_version')}</sav-badge>` : ''}${day(v)}</div>
+      ${changes(v)}</section>`))}
   </article></sav-container>`);
 }
 
@@ -111,5 +124,8 @@ export function logosView(el) {
   </article></sav-container>`);
   // versions, colours, typeface, space, correct and wrong uses: the same sheet as on the logos pages of the other projects
   const box = el.querySelector('.brand-sheet');
-  fetch(`/assets/brand/sheet-${it ? 'it' : 'en'}.html`).then((r) => (r.ok ? r.text() : '')).then((x) => { box.innerHTML = x; box.removeAttribute('aria-busy'); }).catch(() => box.removeAttribute('aria-busy'));
+  fetch(`/assets/brand/sheet-${it ? 'it' : 'en'}.html`).then((r) => (r.ok ? r.text() : '')).then((x) => { box.innerHTML = x; box.removeAttribute('aria-busy');
+    // phones and tablets: the files to download are buttons under the words, which lose the dot between them
+    if (touch.matches) $$('.bk-tile figcaption', box).forEach((f) => { const n = f.firstChild; if (f.children.length && n.nodeType === 3) n.data = n.data.replace(/\s*·\s*$/, ''); });
+  }).catch(() => box.removeAttribute('aria-busy'));
 }

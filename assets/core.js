@@ -104,8 +104,20 @@ export function onSubmit(form, fn, button) {
     delete form.dataset.busy;
     if (btn) btn.loading = false;
   });
-  // a complete code sends itself
-  $$('sav-otp', form).forEach((o) => o.addEventListener('sav-complete', () => setTimeout(() => form.requestSubmit(), 0)));
+  $$('sav-otp', form).forEach((o) => {
+    // a complete code sends itself
+    o.addEventListener('sav-complete', () => setTimeout(() => form.requestSubmit(), 0));
+    // the code suggested by the keyboard of a phone arrives whole in the first box: the component spreads it, once it can get in
+    o.shadowRoot.querySelectorAll('input').forEach((i) => i.removeAttribute('maxlength'));
+  });
+  // sav-input does not pass this one to its field
+  $$('sav-input[autocapitalize]', form).forEach((i) => i.native?.setAttribute('autocapitalize', i.getAttribute('autocapitalize')));
+  // "Next" on the keyboard of a phone goes to the next empty field, and sends the form when there is none
+  form.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.target.getAttribute('enterkeyhint') !== 'next') return;
+    const after = $$('[name]', form), to = after.slice(after.indexOf(e.target) + 1).find((f) => f.offsetHeight && f.required && f.value === '');
+    if (to) { e.preventDefault(); e.stopPropagation(); to.focus(); }
+  }, true);
 }
 
 export function showError(form, text) {
@@ -119,15 +131,19 @@ export function showError(form, text) {
     form.prepend(box);
   }
   box.textContent = text;
-  $$('sav-otp', form).forEach((o) => { o.value = ''; });
+  // a wrong code is written again from its first box
+  $$('sav-otp', form).forEach((o) => { o.value = ''; o.focus(); });
+  box.scrollIntoView({ block: 'nearest' });
 }
 
 /** Runs an action of a button, with errors as a toast. */
 export async function act(btn, fn) {
   if (btn?.loading) return;
   if (btn) btn.loading = true;
+  if (btn?.localName === 'sav-list-item') btn.setAttribute('aria-busy', 'true');
   try { await fn(); } catch (err) { if (!(err instanceof Cancelled)) toast(err instanceof ApiError ? err.text : String(console.error(err) || errorText('server')), 'danger'); }
   if (btn) btn.loading = false;
+  btn?.removeAttribute('aria-busy');
 }
 
 // ---------- dialogs
@@ -158,6 +174,26 @@ export function dialog({ label, body, ok = t('continue'), variant = 'primary', c
 }
 
 export const confirmBox = (label, text, ok, variant = 'danger') => dialog({ label, body: html`<p>${text}</p>`, ok, variant });
+
+/** A sheet to read or to choose from: no buttons at its end, it closes with the X or a touch outside. */
+export function sheet(label, body) {
+  const d = document.createElement('sav-dialog');
+  d.setAttribute('label', label);
+  d.setAttribute('sheet-on-mobile', '');
+  d.className = 'sheet';
+  render(d, body);
+  d.addEventListener('sav-after-hide', (e) => { if (e.target === d) d.remove(); });
+  document.body.append(d);
+  requestAnimationFrame(() => d.show());
+  return d;
+}
+
+/** What can be done with a row, in a sheet: [[value, words, danger]…]. Resolves with the value chosen, rejects with Cancelled. */
+export const choose = (label, actions) => new Promise((resolve, reject) => {
+  const d = sheet(label, html`<sav-list class="rows">${actions.map(([value, title, danger]) => tap({ title, danger, attr: `data-do="${value}"` }))}</sav-list>`);
+  $$('[data-do]', d).forEach((b) => b.addEventListener('click', () => { resolve(b.dataset.do); d.hide(); }));
+  d.addEventListener('sav-hide', () => reject(new Cancelled()));
+});
 
 // ---------- passkeys (WebAuthn): the browser talks to the device, the server only sees signatures
 
@@ -194,7 +230,7 @@ export function mfaBody(mfa, method) {
   const other = mfaMethods(mfa).filter((m) => m !== method);
   return html`<p>${t('mfa_' + method, { email: mfa.sentTo })}</p>
     ${method === 'passkey' ? '' : method === 'recovery'
-      ? html`<sav-input name="code" label="${t('recovery_code')}" required autocomplete="off" spellcheck="false" maxlength="20"></sav-input>`
+      ? html`<sav-input name="code" label="${t('recovery_code')}" required autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="go" maxlength="20"></sav-input>`
       : html`<sav-otp name="code" length="6" separator="3" label="${t('code')}" required></sav-otp>`}
     <div class="links">${method === 'email' ? link(t('resend'), 'data-resend') : ''}
       ${other.map((m) => html`<sav-button type="button" appearance="link" size="sm" data-method="${m}">${t('use_' + m)}</sav-button>`)}</div>`;
@@ -253,6 +289,14 @@ async function mfaDialog(mfa) {
 export const link = (text, attr) => html`<sav-button type="button" appearance="link" size="sm" ${new Safe(attr)}>${text}</sav-button>`;
 /** Rows of sav-list with an icon, a title, a description and what goes at the end. */
 export const row = ({ icon, prefix, title, text = '', end = '', attr = '' }) => html`<sav-list-item ${new Safe(attr)} description="${text}">${prefix || html`<sav-icon slot="prefix" name="${icon}"></sav-icon>`}${title}${end ? html`<div slot="suffix" class="end">${end}</div>` : ''}</sav-list-item>`;
+
+// ---------- phones: groups of rows, like the settings of the phone
+
+const tile = (icon) => html`<span slot="prefix" class="tile"><sav-icon name="${icon}"></sav-icon></span>`;
+/** A row to touch (`attr` or `href` says what it does; `still`: only to read), with its value at the end. */
+export const tap = ({ icon, prefix, title, text = '', value = '', attr = '', href = '', danger, still }) => html`<sav-list-item ${still ? '' : href ? html`href="${href}"` : html`button`} ${danger ? html`class="danger"` : ''} ${new Safe(attr)} description="${text}">${prefix || (icon ? tile(icon) : '')}${title}${value ? html`<span slot="suffix" class="value">${value}</span>` : ''}</sav-list-item>`;
+/** Rows with their title above and, under them, what they mean. */
+export const group = (title, rows, note = '') => html`<section class="group">${title ? html`<h2>${title}</h2>` : ''}<sav-list class="rows">${rows}</sav-list>${note ? html`<p class="note">${note}</p>` : ''}</section>`;
 
 // ---------- dates
 

@@ -85,6 +85,15 @@ const W = {
   picture_saved: ['Immagine salvata', 'Picture saved'], picture_removed: ['Immagine rimossa', 'Picture removed'], picture_remove_text: ['I servizi torneranno a mostrare le tue iniziali.', 'Services will show your initials again.'],
   changelog: ['Novità', 'What’s new'], changelog_text: ['Cosa è cambiato in ogni versione di SavAccount.', 'What changed in each version of SavAccount.'], current_version: ['Attuale', 'Current'],
   change_new: ['Nuovo', 'New'], change_better: ['Migliorato', 'Improved'], change_fix: ['Corretto', 'Fixed'],
+  // phones
+  looks: ['Tema e lingua', 'Theme and language'], contents: ['Indice', 'Contents'],
+  f1s: ['Ogni servizio riceve solo ciò che approvi.', 'Each service only gets what you approve.'], f2s: ['Con passkey, app o codice via email.', 'With a passkey, an app or a code by email.'],
+  f3s: ['Scegli quale email dare a ogni servizio.', 'Pick which email each service gets.'], f4s: ['I servizi non possono incrociare i tuoi dati.', 'Services cannot match your data.'],
+  retry: ['Riprova', 'Try again'], remember_short: ['Resta connesso', 'Stay signed in'], part: ['Passo {n} di 2', 'Step {n} of 2'],
+  consent_will_get: ['{name} riceverà', '{name} will get'], switch_text: ['Esci da {email} su questo dispositivo e poi accedi con l’account che vuoi usare.', 'You sign out of {email} on this device, then sign in with the account you want to use.'], switch_ok: ['Cambia account', 'Switch account'],
+  your_details: ['I tuoi dati personali', 'Your details'], full_name: ['Nome e cognome', 'Name'], display_name: ['Nome visualizzato', 'Display name'], sec_access: ['Accesso', 'Signing in'],
+  recovery_new_text: ['I codici che hai adesso smetteranno di funzionare.', 'The codes you have now will stop working.'], end_text: ['Per tornare nell’account da questo dispositivo ({device}) si dovrà accedere di nuovo.', 'To get back into the account, this device ({device}) will have to sign in again.'],
+  end_others_text: ['Tutti gli altri dispositivi dovranno accedere di nuovo.', 'All the other devices will have to sign in again.'],
 };
 
 const E = {

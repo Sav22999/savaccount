@@ -3,6 +3,22 @@
 
 export const CHANGES = [
   {
+    version: '1.5.0', date: '2026-12-30', changes: [
+      ['better', 'Sul telefono «Continua con SavAccount» si apre come una schermata dell’app: niente intestazione né piè di pagina, campi grandi, il pulsante sempre a portata e Annulla per tornare al servizio.', 'On a phone “Continue with SavAccount” opens like a screen of the app: no header or footer, large fields, the button always within reach and Cancel to go back to the service.'],
+      ['better', 'Sul telefono la richiesta di un servizio sta in poco spazio: con quale account accedi, cosa riceverà con i valori veri, e Rifiuta e Consenti sempre visibili in basso.', 'On a phone the request of a service takes little space: the account you are using, what the service will get with the real values, and Deny and Allow always in sight at the bottom.'],
+      ['better', 'Tutto il sito è fatto anche per telefono e tablet: in alto solo Accedi e un menu, con documentazione, novità, loghi, tema e lingua, e ovunque pulsanti e righe grandi da toccare.', 'The whole site is made for phones and tablets too: at the top only Sign in and a menu, with docs, what’s new, logos, theme and language, and everywhere buttons and rows large enough to touch.'],
+      ['better', 'Sul telefono la gestione dell’account è fatta come le impostazioni: una riga per ogni cosa, che si apre dal basso. Tema, lingua, novità e uscita sono nel menu della tua immagine, in alto.', 'On a phone your account works like the settings: a row for each thing, which opens from the bottom. Theme, language, what’s new and sign out are in the menu of your picture, at the top.'],
+      ['better', 'Su tablet l’account ha le sezioni a sinistra e le righe a destra, e la scheda di accesso e quella di un servizio stanno nello schermo anche in orizzontale.', 'On a tablet your account has the sections on the left and the rows on the right, and the cards for signing in and for a service fit the screen on its side too.'],
+      ['better', 'Documentazione, privacy, termini, loghi e novità si leggono meglio su telefono e tablet: l’indice è a portata, le tabelle non scorrono di lato, i file si scaricano con pulsanti grandi e le versioni passate sono chiuse.', 'Docs, privacy, terms, logos and what’s new read better on phones and tablets: the index is within reach, tables do not scroll sideways, files download with large buttons and past versions are closed.'],
+      ['better', 'Creare un account sul telefono si fa in due passi brevi, e il gesto per tornare indietro riporta al passo precedente senza perdere ciò che hai scritto.', 'Creating an account on a phone takes two short steps, and the back gesture returns to the previous one without losing what you wrote.'],
+      ['fix', 'Il codice suggerito dalla tastiera del telefono riempie tutte le caselle, e dopo un codice sbagliato si riparte dalla prima.', 'The code suggested by the keyboard of the phone fills all the boxes, and after a wrong code you start again from the first one.'],
+      ['fix', 'Chi reimposta la password mentre accede a un servizio poi torna a quel servizio.', 'If you reset your password while signing in to a service, you then return to that service.'],
+      ['fix', 'Nelle finestre strette l’indice della documentazione resta visibile mentre leggi.', 'In narrow windows the index of the docs stays in sight while you read.'],
+      ['fix', 'Nella pagina dei loghi, con il tema scuro, la scritta sul riquadro azzurro si legge bene.', 'On the logos page, with the dark theme, the words on the blue tile can be read.'],
+      ['fix', 'Su telefono e tablet le liste vuote mostrano la loro icona già dalla prima visita.', 'On phones and tablets empty lists show their icon from the first visit.'],
+    ],
+  },
+  {
     version: '1.4.4', date: '2026-12-20', changes: [
       ['fix', 'Un servizio che sta in una cartella di un sito più grande (per esempio un gioco di un portale) mostra la propria icona e non quella del sito: si cerca prima nella sua cartella, poi in quelle sopra.', 'A service that lives in a folder of a larger site (a game of a portal, for instance) shows its own icon and not the site’s: it is looked for in its folder first, then in the ones above.'],
     ],

@@ -26,7 +26,8 @@ const SECTIONS = () => [
 
 export async function docsView(el) {
   const it = lang() === 'it';
-  const table = (head, rows) => html`<sav-table><table><thead><tr>${head.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody>${rows.map((r) => html`<tr>${r.map((c, i) => html`<td>${i === 0 ? html`<sav-code>${c}</sav-code>` : c}</td>`)}</tr>`)}</tbody></table></sav-table>`;
+  // phones show each row as a block (app.css): the roles keep it a table for screen readers, the third column says its name
+  const table = (head, rows) => html`<sav-table><table role="table"><thead><tr>${head.map((h) => html`<th scope="col">${h}</th>`)}</tr></thead><tbody role="rowgroup">${rows.map((r) => html`<tr role="row">${r.map((c, i) => html`<td role="cell" ${i && head.length > 2 ? html`data-label="${head[i]}"` : ''}>${i === 0 ? html`<sav-code>${c}</sav-code>` : c}</td>`)}</tr>`)}</tbody></table></sav-table>`;
   const sec = (id, body) => html`<section id="${id}"><sav-heading level="2" marker>${SECTIONS().find((s) => s[0] === id)[1]}</sav-heading>${body}</section>`;
   const points = (icon, list) => html`<sav-list appearance="plain" class="points">${list.map((x) => row({ icon, title: x }))}</sav-list>`;
 
@@ -112,7 +113,7 @@ export async function docsView(el) {
   maker(el);
 
   // the section being read is marked in the index; #section opens there
-  const menu = $('.toc sav-menu', el), pick = $('#tocPick', el), open = (id) => { history.replaceState(null, '', '/docs#' + id); document.getElementById(id)?.scrollIntoView(); };
+  const menu = $('.toc sav-menu', el), pick = $('#tocPick', el), open = (id) => { history.replaceState(history.state, '', '/docs#' + id); document.getElementById(id)?.scrollIntoView(); };
   menu.addEventListener('sav-select', (e) => open(e.detail.value));
   pick.addEventListener('change', () => open(pick.value));
   const io = new IntersectionObserver((list) => list.forEach((x) => {

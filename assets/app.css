@@ -49,6 +49,12 @@ main.wide { max-width: 1180px; margin: 0 auto; padding: clamp(1.2rem, 4vw, 3rem)
 .foot-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .4rem 2rem; }
 .foot nav { display: flex; flex-wrap: wrap; gap: 0 .4rem; }
 .wait { display: grid; place-items: center; min-height: 40vh; }
+/* the header and the footer of the page are drawn inside these */
+.around { display: contents; }
+/* only on phones / not on phones (see the end of the file) */
+#app .small-only, .auth > .legal { display: none; }
+/* the halves of a form that a phone shows one at a time */
+.part { display: contents; }
 
 /* ---------- pages of the account */
 .page-head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1rem; }
@@ -96,6 +102,56 @@ sav-otp::part(label) { justify-content: center; text-align: center; }
 .auth-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: .5rem 1rem; }
 .pair { display: flex; align-items: center; gap: .8rem; margin-bottom: 1.1rem; }
 
+/* ---------- bar at the top: phones, and tablets when the sign-in opens inside an app */
+.bar { position: sticky; top: 0; z-index: 50; display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); align-items: center; min-height: 52px;
+  padding: 0 calc(.4rem + env(safe-area-inset-right)) 0 calc(.4rem + env(safe-area-inset-left)); border-bottom: 1px solid transparent; transition: border-color .15s; }
+.bar[data-over] { background: var(--sav-color-bg); border-color: var(--sav-color-border); }
+.bar-title { grid-column: 2; margin: 0; font-size: 1.06rem; font-weight: var(--sav-font-weight-bold); line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.bar-end { grid-column: 3; justify-self: end; display: flex; }
+.bar-end sav-avatar { --size: 2.75rem; margin-inline-end: .4rem; }
+.bar-cancel::part(button) { padding-inline: .7rem; }
+.bar sav-button { --sav-control-md: 2.75rem; }
+.legal { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 1.2rem; font-size: .8125rem; }
+.legal a { display: inline-flex; align-items: center; min-height: 44px; color: var(--sav-color-text-muted); }
+.screen .auth > .legal { display: flex; }
+.screen .auth { min-height: calc(100dvh - 60px); }
+
+/* ---------- groups of rows, like the settings of a phone: the account on phones, and the sheets */
+.group { display: grid; gap: .5rem; min-width: 0; }
+.group h2, .looks-name { margin: 0 .2rem; font-size: var(--sav-font-size-sm); font-weight: var(--sav-font-weight-semibold); color: var(--sav-color-text-muted); }
+.note { margin: 0 .2rem; font-size: var(--sav-font-size-sm); line-height: 1.45; color: var(--sav-color-text-muted); }
+.rows { display: block; min-width: 0; background: var(--sav-color-surface); border: var(--sav-border-width) solid var(--sav-color-border); }
+.rows sav-list-item::part(base) { flex-wrap: nowrap; min-height: 3.25rem; padding: .55rem .9rem; }
+.rows sav-list-item::part(title) { font-weight: var(--sav-font-weight-normal); }
+.rows sav-list-item::part(description) { overflow-wrap: anywhere; }
+.rows sav-list-item[aria-busy] { opacity: .5; pointer-events: none; }
+.rows sav-list-item.danger { --sav-color-text: color-mix(in oklab, var(--sav-color-danger) 80%, currentColor); }
+.rows .value { flex: 0 1 auto; max-width: 58%; text-align: right; color: var(--sav-color-text-muted); overflow-wrap: anywhere; }
+/* the leaning square behind an icon */
+.tile, .emblem { position: relative; isolation: isolate; display: grid; place-items: center; width: 2rem; height: 2rem; font-size: 1.1rem; color: color-mix(in oklab, var(--tint, var(--sav-color-primary)) var(--sav-tint, 52%), var(--sav-color-text)); }
+.tile::before, .emblem::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in oklab, var(--tint, var(--sav-color-primary)) 15%, transparent); transform: rotate(-7deg); }
+.danger .tile { --tint: var(--sav-color-danger); }
+.pick { display: block; }
+.pick + .pick { border-top: var(--sav-border-width) solid var(--sav-color-border); }
+.pick::part(base) { display: flex; flex-direction: row-reverse; justify-content: space-between; align-items: center; min-height: 3.25rem; padding: .6rem .9rem; }
+.pick::part(label) { flex: 1; min-width: 0; }
+.pick-value { display: block; font-size: var(--sav-font-size-sm); color: var(--sav-color-text-muted); overflow-wrap: anywhere; }
+.me { display: flex; align-items: center; gap: .9rem; min-width: 0; }
+.me > div { display: grid; min-width: 0; line-height: 1.35; }
+.me strong { font-size: 1.1rem; overflow-wrap: anywhere; }
+.me.tall { flex-direction: column; gap: .5rem; text-align: center; }
+.looks { display: grid; gap: .45rem; }
+.looks > :is(sav-theme-choice, sav-radio-group) { display: block; width: 100%; }
+.looks > sav-theme-choice::part(base), .looks > sav-radio-group::part(base) { display: flex; width: 100%; box-sizing: border-box; }
+.looks > sav-theme-choice::part(base) { justify-content: space-between; }
+/* the name is already above; it stays for screen readers */
+.looks > sav-radio-group::part(label) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.looks > sav-radio-group > sav-radio { flex: 1; }
+.looks > sav-radio-group > sav-radio::part(base) { width: 100%; justify-content: center; }
+.looks > sav-theme-choice { margin-bottom: .5rem; }
+.sheet > * + * { margin-top: 1rem; }
+.sheet > .made { margin-top: .2rem; text-align: center; }
+
 /* ---------- home */
 .hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: center; gap: 2rem; }
 .hero-title::part(base) { font-size: clamp(2rem, 1.3rem + 3.4vw, 3.4rem); line-height: 1.06; }
@@ -132,40 +188,176 @@ sav-otp::part(label) { justify-content: center; text-align: center; }
 .maker-view > div { display: grid; place-items: center; min-height: 110px; padding: 1rem; min-width: 0; }
 .on-light { background: #fff; } .on-dark { background: #0f121b; }
 
-/* ---------- tablets: the menu is a rail of icons */
+/* ---------- small windows of a computer: the menu is a rail of icons */
 @media (min-width: 761px) and (max-width: 1024px) {
   .shell { grid-template-columns: auto minmax(0, 1fr); gap: 1.6rem; }
-  .docs { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
 }
 @media (max-width: 1024px) {
-  .docs { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
-  .toc { top: 60px; margin: 0 -.5rem; padding: .5rem; background: var(--sav-color-bg); }
+  /* not a grid: the index stays in sight only inside a box as tall as the text */
+  .docs { display: block; }
+  .toc { top: 60px; margin: 0 -.5rem .6rem; padding: .5rem; background: var(--sav-color-bg); }
   .toc sav-menu { display: none; }
   #tocPick { display: block; }
   .docs .doc > section { scroll-margin-top: 130px; }
 }
 
+/* ---------- phones and tablets: the same query as phone.js */
+@media (max-width: 760px), (pointer: coarse) {
+  html { touch-action: manipulation; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  body { -webkit-tap-highlight-color: transparent; }
+  /* 16px: below it iOS and iPadOS zoom the page when a field is touched. 44px: nothing to touch is smaller */
+  :root { --sav-font-size-md: 1rem; --sav-font-size-sm: .9375rem; --sav-control-sm: 2.75rem; --sav-control-md: 2.75rem; }
+  .side-menu, .toc sav-menu { --sav-menu-item-padding: .68rem .75rem; }
+  .mono::part(input) { font-size: 1rem; }
+  sav-select::part(popup) { line-height: 1.75; }
+  sav-header.touch { --padding: max(1rem, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  sav-header.touch > a { min-height: 2.75rem; }
+  .me-button { display: flex; }
+  .me-button sav-avatar { --size: 2.75rem; }
+  /* small to see, large to touch */
+  sav-button[appearance="link"]::part(base)::after, sav-input::part(password-toggle-button)::after { content: ""; position: absolute; inset: -15px -6px; }
+  sav-input::part(password-toggle-button) { position: relative; }
+  sav-input::part(password-toggle-button)::after { inset: -13px; }
+  .foot nav sav-button::part(base) { min-height: 2.75rem; }
+  .foot-row > span > a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  /* the picture stays as in the official file (credit.css): only the area to touch grows, with a border that is not seen */
+  :is(.foot-row, .made) > .sm-credit.sm-credit { width: 225.5px; height: 44px; aspect-ratio: auto; border: solid transparent; border-width: 13px 0; }
+  main:is(.public, .wide) { padding-inline: max(clamp(1rem, 4vw, 2.5rem), env(safe-area-inset-left), env(safe-area-inset-right)); }
+
+  /* the index of a long text, and the versions already past */
+  .index { margin-top: 1.2rem; }
+  .index ol { margin: 0; padding: 0; list-style: none; columns: 17rem; column-gap: 1.5rem; }
+  .index li { break-inside: avoid; }
+  .index a { display: flex; align-items: center; min-height: 2.75rem; line-height: 1.3; }
+  .doc.text > section:first-of-type { padding-top: 1.4rem; }
+  .changelog > section { padding-bottom: 1.4rem; }
+  .changelog .version-head { font-weight: var(--sav-font-weight-semibold); }
+  .changelog time { font-weight: var(--sav-font-weight-normal); }
+
+  /* sign in: "stay signed in" and "forgot" on one line, above the button, when there is room (not with large text) */
+  .sign-in { display: flex; flex-flow: row wrap; align-items: center; justify-content: space-between; gap: .9rem .5rem; }
+  .sign-in > * { flex: 1 1 100%; min-width: 0; }
+  .sign-in > :is(sav-checkbox, .forgot) { flex: 0 1 auto; order: 1; }
+  .sign-in > sav-button[type="submit"] { order: 2; }
+  .sign-in > sav-checkbox::part(base) { min-height: 44px; align-items: center; }
+  .sign-in > sav-checkbox::part(control) { margin-top: 0; }
+
+  /* the buttons of a choice, at the bottom of the screen while what it is about scrolls under them (see .dock below) */
+  /* the boxes in between disappear: the buttons stick inside the whole screen, so they are in sight from the start however long the rest is */
+  .screen :is(.auth-body, form.stack):has(.dock) { display: contents; }
+  .screen .auth-card:has(.dock)::part(body) { gap: .9rem; }
+  .screen .auth-card:has(.dock) > :is(.pair, .emblem, sav-heading) { margin-bottom: 0; }
+  .dock sav-button { --sav-control-md: 3rem; width: 100%; }
+  .dock sav-button::part(button), .dock sav-button::part(base) { width: 100%; }
+
+  /* consent */
+  .screen .ask .auth-card > sav-heading::part(base) { font-size: 1.25rem; }
+  .ask .rows sav-list-item::part(base) { min-height: 3rem; padding-block: .4rem; }
+  .ask .who { margin: 0; }
+  .ask .who sav-list-item::part(title) { font-weight: var(--sav-font-weight-semibold); }
+  .ask .who .value { flex: none; }
+  .facts { display: grid; gap: .35rem; margin: 0 .2rem; padding: 0; list-style: none; font-size: var(--sav-font-size-sm); line-height: 1.4; color: var(--sav-color-text-muted); }
+  .facts li { display: flex; gap: .55rem; overflow-wrap: anywhere; }
+  .facts li > span { min-width: 0; }
+  .facts sav-icon { flex: none; margin-top: .15em; font-size: 1.05rem; }
+  .ask .links { justify-content: center; margin: -.3rem 0 0; }
+
+  /* code: long examples scroll inside their box, with a real button to copy them */
+  /* admin: the search on its own row, the numbers two by two */
+  .filters > sav-input { flex: 1 1 100%; }
+  .filters > sav-select { flex: 1 1 8rem; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* two pages side by side (admin): the tabs take away 8px from the height of a control */
+  sav-tabs[appearance="segmented"] { --sav-control-md: calc(2.75rem + 8px); }
+
+  /* on a first visit the component draws the icon of an empty list small and under its tile: size and order from here */
+  sav-empty-state::part(image) { font-size: 2rem; }
+  sav-empty-state[size="sm"]::part(image) { font-size: 1.44rem; }
+  sav-empty-state::part(image)::before { z-index: -1; }
+  sav-empty-state::part(image)::after { z-index: -2; }
+  .docs sav-code-block { --max-height: min(60vh, 26rem); --sav-code-font-size: .8125rem; }
+  sav-code-block::part(copy-button) { height: 2.75rem; padding-inline: .8rem; font-size: .875rem; }
+  sav-code-block::part(header) { min-height: 2.75rem; padding-block: 0; }
+}
+
+/* ---------- tablets */
+@media (min-width: 761px) and (min-height: 501px) and (pointer: coarse), (min-width: 961px) and (pointer: coarse) {
+  /* home: two by two in portrait, one row on its side */
+  .features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* lines not longer than one reads well */
+  .doc:not(.docs .doc) { max-width: 43rem; margin-inline: auto; font-size: 1.0625rem; }
+  .docs td:first-child { width: 40%; }
+  .docs .doc > section { scroll-margin-top: 28px; }
+  /* the account: the list on the left, the rows on the right */
+  .shell { grid-template-columns: 13.5rem minmax(0, 1fr); gap: clamp(1.3rem, 3vw, 2.6rem); max-width: 66rem; padding-top: 1.6rem; padding-inline: max(clamp(1rem, 3vw, 2.5rem), env(safe-area-inset-left), env(safe-area-inset-right)); }
+  .shell main { gap: 1.6rem; }
+  .side { max-height: calc(100dvh - 104px); overflow-y: auto; }
+  .me.tall { flex-direction: row; gap: 1.1rem; text-align: left; }
+  .me.tall > div { flex: 1; }
+  .log { padding: 1.1rem 1.1rem 0; }
+  .log sav-timeline { display: block; }
+  [data-client] .actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); }
+  [data-client] .actions sav-button, [data-client] .actions sav-button::part(base) { width: 100%; }
+  /* sign in and consent: the card in the middle, with the logos and larger fields */
+  .screen .auth-card { width: min(100%, 27.5rem); }
+  .screen .auth-card :is(sav-input, sav-button[block]) { --sav-control-md: 3rem; }
+  .screen .auth-card > sav-heading { width: 100%; text-align: center; }
+  .screen .auth-card > sav-heading::part(base) { justify-content: center; }
+  #app .screen .pair, #app.screen .pair { display: flex; justify-content: center; }
+  #app.screen .emblem.small-only { display: grid; }
+  .emblem { width: 3.2rem; height: 3.2rem; margin: .2rem auto 1rem; font-size: 1.6rem; }
+  .screen .auth-card sav-checkbox::part(base) { min-height: 2.75rem; align-items: center; }
+  .code-form .links { justify-content: center; }
+  /* the short form of the phones: the card is in sight from its title to its last button */
+  .screen .auth { padding-block: 1.2rem; }
+  .screen .auth-card { --sav-card-padding: 1.6rem; }
+  #app.screen .sign-in .small-only { display: inline; }
+  .screen .sign-in .big-only, .screen .auth-body > sav-divider.big-only { display: none; }
+  .screen .auth-card:has(.dock)::part(base) { overflow: visible; }
+  .screen .auth-card:has(.dock)::part(body) { display: flex; flex-direction: column; }
+  .screen .auth .dock { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: .2rem -1.6rem -1.6rem; padding: .9rem 1.6rem 1.2rem; background: var(--sav-color-surface); border-top: 1px solid transparent; }
+  .screen .auth .dock[data-over] { border-color: var(--sav-color-border); box-shadow: 0 -10px 18px -12px rgb(0 0 0 / .22); }
+  /* the arrow of the bar already goes back */
+  .screen .auth-card:has(.auth-foot > .big-only:only-child)::part(footer) { display: none; }
+}
+/* upright: what can be done with a user goes under the name */
+@media (min-width: 761px) and (max-width: 960px) and (min-height: 501px) and (pointer: coarse) {
+  #userList sav-list-item::part(base) { flex-wrap: wrap; }
+  #userList sav-list-item > .end { flex: 1 1 100%; justify-content: flex-start; padding-left: 2.9rem; }
+}
+/* on their side they are not tall */
+@media (min-width: 761px) and (max-height: 800px) and (pointer: coarse) {
+  .screen .auth { padding-block: .3rem .6rem; }
+  .screen .auth-card::part(body) { padding-block: 1.2rem; }
+  .screen .auth-card::part(footer) { padding-block: .6rem; }
+  .screen .auth-body { margin-top: .9rem; }
+  .screen .pair { margin-bottom: .6rem; }
+  .screen .auth .dock { margin-bottom: -1.2rem; padding-block: .7rem .9rem; }
+  /* wider, so that each thing said by the consent takes one line */
+  .screen .ask .auth-card { width: min(100%, 35rem); }
+  .screen .ask .auth-card::part(body) { gap: .65rem; padding-top: .9rem; }
+  .screen .ask .pair { zoom: .72; }
+}
+@media (min-width: 961px) and (pointer: coarse) {
+  .features { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1.3rem !important; }
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  /* the index of the docs fits beside the text */
+  .docs { display: grid; grid-template-columns: 13rem minmax(0, 1fr); gap: clamp(1.5rem, 4vw, 3.5rem); }
+  .toc { top: 76px; margin: 0; padding: 0; max-height: calc(100dvh - 92px); overflow-y: auto; background: none; }
+  .toc sav-menu { display: block; }
+  #tocPick { display: none; }
+  .docs .doc > section { scroll-margin-top: 0; }
+}
+
 /* ---------- phones */
 @media (max-width: 760px) {
-  /* 16px: below it iOS zooms the page when a field is touched */
-  :root { --sav-font-size-md: 1rem; --sav-font-size-sm: .875rem; --sav-control-sm: 2.4rem; --sav-control-md: 2.75rem; }
-  body { -webkit-tap-highlight-color: transparent; }
   .side { display: none; }
   .admin-tabs { display: block; margin-bottom: 1.2rem; }
   .shell { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 1.3rem 1rem 2rem; }
   .shell main { gap: 1.4rem; }
   .has-bar { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
-  .hero { grid-template-columns: minmax(0, 1fr); gap: 1.4rem; }
-  .hero-art { order: -1; justify-items: start; }
-  .hero-art img { width: 132px; }
-  .hero-art::before, .hero-art::after { width: 92px; }
 }
 @media (max-width: 600px) {
-  .hide-sm { display: none; }
-  /* only the flag: the name stays for screen readers (aria-label) */
-  .lang { width: 4.4rem; }
-  .lang::part(trigger) { color: transparent; }
-  sav-header { --padding: .8rem; --height: 3.6rem; }
   .auth { align-content: start; min-height: 0; padding: 1.2rem .9rem 1.6rem; }
   .page-head > sav-button { flex: 1 1 100%; }
   /* main actions fill the row */
@@ -185,7 +377,164 @@ sav-otp::part(label) { justify-content: center; text-align: center; }
   .doc { line-height: 1.6; }
   .maker-view > div { padding: 1rem .4rem; }
 }
-@media (max-width: 400px) { sav-header .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
+/* phones, also on their side: the same query as phone.js */
+@media (max-width: 760px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+  html { scroll-padding: 64px 0 96px; }
+  :root { --sav-font-size-sm: .875rem; }
+  /* the words of the interface are not selected by a long touch: what one may want to copy is */
+  .has-top { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .has-top :is(input, sav-input, sav-otp, sav-code, sav-code-block, sav-alert, .break, .value, .facts, main.public, main.wide), .read { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+  #app .small-only { display: block; }
+  #app .pair.small-only { display: flex; }
+  #app .emblem.small-only { display: grid; }
+  .big-only { display: none !important; }
+  .has-top .side { display: none; }
+  .has-top .shell { display: block; max-width: 640px; padding: .6rem calc(1rem + env(safe-area-inset-right)) 1.6rem calc(1rem + env(safe-area-inset-left)); }
+  .has-top .shell main { display: grid; gap: 1.5rem; }
+  .has-top.has-bar { padding-bottom: calc(66px + env(safe-area-inset-bottom)); }
+  .has-top main:is(.public, .wide) { padding-top: .6rem; }
+  main.public { padding-block: 1.2rem 1.6rem; }
+  main.wide { padding-top: .6rem; }
+  /* home: everything in the first screen */
+  .hero { grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+  .hero > .stack { gap: .9rem; }
+  .hero-art { order: -1; justify-items: start; padding: .4rem 0 0 .5rem; }
+  .hero-art img { width: 64px; }
+  .hero-art::before, .hero-art::after { width: 46px; }
+  .hero .lead { font-size: 1.0625rem; line-height: 1.42; }
+  .hero-title { margin-bottom: 0; }
+  #app .features.small-only { margin-top: 1.2rem; }
+  /* docs: the index stays under the bar and says where one is */
+  .has-top .toc { top: 52px; }
+  .docs .doc > section { scroll-margin-top: 48px; }
+  /* tables: a block for each row, what it is above and its value below */
+  .docs :is(table, tbody, tr, td) { display: block; }
+  .docs thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .docs tr { padding: .75rem .9rem; border-bottom: var(--sav-border-width) solid var(--sav-color-border); }
+  .docs tr:last-child { border-bottom: 0; }
+  .docs sav-table td, .docs td:first-child { width: auto; padding: 0 !important; border: 0 !important; }
+  .docs td + td { margin-top: .25rem; }
+  .docs td[data-label]::before { content: attr(data-label) ": "; color: var(--sav-color-text-muted); }
+  .foot-row { justify-content: center; gap: 0 1.4rem; }
+  .foot-row > :is(nav, span) { flex: 0 0 auto; }
+  /* the bar, or the sheet, already has the title */
+  .has-top main.public .doc > sav-heading[level="1"]:not([subtitle]), .read .doc > sav-heading[level="1"] { display: none; }
+  .has-top main.public .doc > sav-heading[level="1"][subtitle]::part(base) { display: none; }
+  .read .doc > section:first-of-type { padding-top: 0; }
+  .has-bar sav-card { --sav-card-back: none; }
+  sav-dialog .links { justify-content: center; }
+  .has-top .filters sav-search { flex: 1 1 100%; }
+  .has-top .filters sav-select { flex: 1 1 calc(50% - .35rem); min-width: 0; }
+  .has-top.has-bar main .actions { grid-template-columns: repeat(auto-fit, minmax(5.5rem, 1fr)); }
+  .log { padding: .9rem .9rem 0; }
+  .log sav-timeline { display: block; }
+
+  /* ----- sign in, consent and the like: the screen is the surface */
+  .screen { min-height: 100dvh; }
+  .screen .page { display: flex; flex-direction: column; overflow-x: visible; }
+  .screen :is(.view, main.bare) { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .screen .auth { flex: 1; display: flex; flex-direction: column; justify-items: stretch; align-content: normal; width: min(100%, 30rem); min-height: 0; margin: 0 auto;
+    padding: .2rem calc(1.25rem + env(safe-area-inset-right)) calc(.2rem + env(safe-area-inset-bottom)) calc(1.25rem + env(safe-area-inset-left)); }
+  .screen .auth-card { flex: 1; display: flex; flex-direction: column; width: 100%; --sav-card-padding: 0; }
+  .screen .auth-card::part(back) { display: none; }
+  .screen .auth-card::part(base) { flex: 1; height: auto; overflow: visible; background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .screen .auth-card::part(body) { display: flex; flex-direction: column; padding: 0; }
+  .screen .auth-card::part(footer) { padding: 1rem 0 .2rem; border: 0; background: none; }
+  .screen .auth-card > sav-heading { width: 100%; text-align: center; }
+  .screen .auth-card > sav-heading::part(base) { justify-content: center; font-size: 1.5rem; }
+  .screen .auth-body { grid-template-columns: minmax(0, 1fr); margin-top: 1.1rem; }
+  .screen .auth sav-button[block]::part(base) { white-space: normal; }
+  .screen .auth-foot { gap: .1rem .5rem; }
+  .screen .pair { display: flex; justify-content: center; gap: .55rem; margin: 0 0 .8rem; }
+  .screen .pair > sav-icon { color: var(--sav-color-text-muted); }
+  .emblem { width: 3.2rem; height: 3.2rem; margin: .2rem auto 1rem; font-size: 1.6rem; }
+  /* every field is asked for: the asterisks would say nothing */
+  .screen :is(sav-input, sav-checkbox, sav-otp)::part(label)::after { content: none; }
+  .screen sav-input { --sav-control-md: 3rem; }
+  .screen .auth sav-button[block] { --sav-control-md: 3rem; }
+  .code-form .links { justify-content: center; margin-block: -.3rem; }
+  .code-form > :is(p, .muted) { text-align: center; }
+  .leaving { justify-content: center; text-align: center; padding-bottom: 20vh !important; }
+  .leaving .auth-card { flex: none; }
+  .leaving .legal { display: none !important; }
+  .leaving sav-spinner { justify-self: center; }
+
+  /* a form in two parts */
+  .part { display: grid; gap: 1.1rem; }
+  [data-part="1"] > .part-2, [data-part="2"] > .part-1 { display: none; }
+  .part-n { text-align: center; margin-top: -.9rem; font-size: var(--sav-font-size-sm); color: var(--sav-color-text-muted); }
+
+  /* the choice stays at the bottom while what it is about scrolls under it */
+  .screen .auth:has(.dock) { padding-bottom: 0; }
+  .screen .auth:has(.dock) > .legal { display: none; }
+  .screen .auth .dock { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .7rem; margin: auto calc(50% - 50vw) 0; padding: .7rem calc(50vw - 50%) calc(.7rem + env(safe-area-inset-bottom)); background: var(--sav-color-bg); border-top: 1px solid transparent; }
+  .screen .auth .dock[data-over] { border-color: var(--sav-color-border); box-shadow: 0 -10px 18px -12px rgb(0 0 0 / .22); }
+  sav-toast-region, .sav-toasts { top: calc(56px + env(safe-area-inset-top)); }
+  sav-dialog::part(panel) { margin-bottom: var(--keyboard, 0px); }
+}
+/* very narrow, or large text: the words need the room of the icons */
+.rows { container-type: inline-size; }
+@container (max-width: 15.5rem) {
+  .rows :is(.tile, .who-face) { display: none; }
+}
+@media (max-width: 340px) {
+  sav-bottom-nav-item::part(base) { padding-inline: 0; font-size: .66rem; }
+}
+/* little height: a small phone in a browser, or a phone on its side. The logos go up on the line of the bar */
+@media (max-width: 760px) and (max-height: 600px), (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+  .screen .auth-card > .pair { width: max-content; margin: -48px auto .5rem; zoom: .75; }
+  .screen .auth-card > sav-heading::part(base) { font-size: 1.3rem; }
+  .screen .auth-body { gap: .7rem; margin-top: .7rem; }
+  .screen .auth-card::part(footer) { padding: .3rem 0 0; }
+  .screen .auth { padding-bottom: env(safe-area-inset-bottom); }
+  .sign-in { row-gap: .5rem; }
+}
+/* the keyboard of Android open: only what is being written */
+@media (max-width: 559px) and (max-height: 500px) {
+  #app .auth-card > :is(.pair, .emblem) { display: none; }
+}
+/* on its side: two columns for the sign-in, the sections of the account in a rail */
+@media (min-width: 560px) and (max-width: 960px) and (max-height: 500px) and (pointer: coarse) {
+  #app .emblem.small-only, .screen .auth > .legal { display: none; }
+  .screen .auth:has(.sign-in) { width: min(100%, 48rem); }
+  .screen .auth-card:has(.sign-in)::part(body) { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto auto 1fr; gap: .9rem 2rem; flex: none; }
+  .screen .auth-card:has(.sign-in) > .pair { grid-area: 1 / 1 / 2 / 3; margin-bottom: 0; }
+  .screen .auth-card:has(.sign-in) > sav-heading { grid-area: 2 / 1; margin: 1.2rem 0 0; }
+  .auth-body:has(> .sign-in) { display: contents; }
+  .auth-body > .sign-in { grid-area: 2 / 2 / 4 / 3; }
+  .sign-in { column-gap: .2rem; }
+  .sign-in > :is(.forgot, sav-checkbox) { --sav-font-size-md: .9375rem; }
+  .auth-body > .other-way { grid-area: 3 / 1; align-self: start; }
+  /* little height: only the index of the docs stays in sight */
+  #app:has(main.wide) :is(sav-header, .bar) { position: relative; }
+  #app .toc { top: 0; }
+  .docs .doc > section { scroll-margin-top: 0; }
+  .hero { grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 1.6rem; }
+  .hero-title::part(base) { font-size: 1.7rem; }
+  .has-top.has-bar { padding: 0 0 env(safe-area-inset-bottom) calc(76px + env(safe-area-inset-left)); }
+  .has-top.has-bar .bar { padding-left: .4rem; }
+  .has-top.has-bar .shell { padding-left: 1rem; }
+  sav-bottom-nav[fixed] { inset: 0 auto 0 0; width: calc(76px + env(safe-area-inset-left)); }
+  sav-bottom-nav::part(base) { flex-direction: column; justify-content: safe center; gap: 0; overflow-y: auto; box-sizing: border-box; height: 100%; padding: .3rem .3rem .3rem calc(.3rem + env(safe-area-inset-left)); border-top: 0; border-right: var(--sav-border-width) solid var(--sav-color-border); box-shadow: none; }
+  sav-bottom-nav-item { flex: none; }
+  sav-bottom-nav-item::part(base) { padding-block: .2rem; }
+}
+/* small phones: "stay signed in" and "forgot" still on one line */
+@media (max-width: 389px) { .sign-in > :is(.forgot, sav-checkbox) { --sav-font-size-md: .9375rem; } }
+/* a small tablet upright, or half a tablet: the sign-in in the middle, not at the top of an empty screen */
+@media (min-width: 500px) and (max-width: 760px) and (min-height: 700px) {
+  .screen .auth { justify-content: center; }
+  .screen .auth-card, .screen .auth-card::part(base) { flex: none; }
+}
+/* and room for the drawing beside the words */
+@media (min-width: 640px) and (max-width: 760px) and (min-height: 501px) {
+  .hero { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .hero-art { order: 0; justify-items: center; padding: 0; }
+  .hero-art img { width: min(100%, 220px); }
+  .hero-art::before, .hero-art::after { width: 62%; }
+  #app .features.small-only { margin-top: 2.2rem; }
+}
+@media (max-width: 339px) { sav-header .word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 
 .bk { --bk-border: var(--sav-color-border); }
@@ -206,6 +555,8 @@ sav-otp::part(label) { justify-content: center; text-align: center; }
 .bk .bk-v-icon .bk-tile img { height: 4.5em; }
 .bk .bk-v-name .bk-tile img { height: 2.4em; }
 .bk .bk-tile figcaption { font-size: .85em; text-align: center; }
+/* the blue tile is light in both themes */
+.bk .bk-tile:not(.bk-light, .bk-dark), .bk .bk-tile:not(.bk-light, .bk-dark) a { color: #072536; }
 .bk .bk-light { background: var(--bk-light); color: #1d1d22; }
 .bk .bk-dark { background: var(--bk-dark); color: #ececf1; }
 .bk .bk-light a { color: #1d4ed8; }
@@ -272,3 +623,27 @@ sav-otp::part(label) { justify-content: center; text-align: center; }
 .bk .bk-zip-i { flex: none; width: 1.2em; height: 1.2em; }
 .bk .bk-zip-a { font-weight: 700; }
 .bk .bk-zip span { font-size: .9em; opacity: .85; }
+
+/* phones and tablets */
+@media (max-width: 760px), (pointer: coarse) {
+  /* the page of the logos: the files are buttons, two pictures per row and, on phones, the examples in a strip to swipe */
+  .bk .bk-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .bk .bk-tile { justify-content: space-between; min-height: 0; padding: 1.3em .6em .6em; border-radius: 0; }
+  .bk .bk-tile img { max-height: 4.5em; object-fit: contain; margin-block: auto; }
+  .bk .bk-tile figcaption { display: flex; flex-wrap: wrap; justify-content: center; gap: .3rem .5rem; font-size: .8125rem; line-height: 1.4; }
+  .bk .bk-tile figcaption::before { content: ""; order: 1; flex: 1 0 100%; height: 0; margin-top: -.3rem; }
+  .bk .bk-tile figcaption a { order: 2; display: inline-grid; place-items: center; min-width: 3.4rem; min-height: 2.75rem; padding: 0 .7rem; border: 1px solid currentColor; font-weight: 700; text-decoration: none; }
+  .bk .bk-zip { border-radius: 0; }
+  .bk .bk-zip-a { display: inline-flex; align-items: center; min-height: 2.75rem; }
+  .bk .bk-colours { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
+  .bk .bk-colours li { border-radius: 0; }
+  .bk .bk-swatch { width: 2.2em; height: 2.2em; border-radius: 0; }
+  .bk .bk-ex { border-radius: 0; }
+  /* on the blue of SavAccount: the colour of its own icon */
+}
+@media (min-width: 761px) and (pointer: coarse) { .bk .bk-pair:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) {
+  .bk .bk-pair > :nth-child(3):last-child { grid-column: 1 / -1; }
+  .bk .bk-examples { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(17rem, 76%); gap: .9rem; margin-inline: -1rem; padding: .2rem 1rem .8rem; overflow-x: auto; scroll-snap-type: x proximity; scroll-padding-inline: 1rem; overscroll-behavior-x: contain; }
+  .bk .bk-examples li { scroll-snap-align: start; }
+}

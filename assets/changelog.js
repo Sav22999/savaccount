@@ -3,6 +3,11 @@
 
 export const CHANGES = [
   {
+    version: '1.5.5', date: '2026-12-30', changes: [
+      ['fix', 'Chi crea il suo account dentro un’app resta connesso anche dopo averla chiusa, come chi accede.', 'Who creates an account inside an app stays signed in after closing it too, as who signs in does.'],
+    ],
+  },
+  {
     version: '1.5.4', date: '2026-12-30', changes: [
       ['new', 'Quando la pagina di accesso si apre dentro un’altra app e SavAccount è installata, un pulsante apre l’app SavAccount: accedi più facilmente, senza scrivere la password.', 'When the sign-in page opens inside another app and SavAccount is installed, a button opens the SavAccount app: you sign in more easily, without typing your password.'],
     ],

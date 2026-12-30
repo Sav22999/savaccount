@@ -194,7 +194,8 @@ export function registerView(el, { done }) {
   [repeat, pw].forEach((i) => i.addEventListener('input', same));
   onSubmit(form, async (d) => {
     const r = await api('auth.register', { firstName: d.firstName, lastName: d.lastName, email: d.email, password: d.password, terms: d.terms, locale: document.documentElement.lang });
-    next(el, () => verifyView(el, { challenge: r.challenge, email: d.email, done }));
+    // the form doesn't ask it: in an app one stays signed in, as when signing in there
+    next(el, () => verifyView(el, { challenge: r.challenge, email: d.email, remember: installed, done }));
   });
 }
 

@@ -8,6 +8,8 @@ export const phone = matchMedia('(max-width: 760px), (max-width: 960px) and (max
 export const touch = matchMedia('(max-width: 760px), (pointer: coarse)');
 /** Inside the app of a service, on a phone or a tablet (see theme.js). */
 export const inApp = 'inApp' in document.documentElement.dataset;
+/** Inside the app of SavAccount: the sign-in is its first screen, with nothing before it. */
+export const ownApp = /\bSavAccountApp\//.test(navigator.userAgent);
 /** In an app of ours, or SavAccount itself installed on the home screen: no credit, and Privacy and Terms only in the menus. */
 export const installed = inApp || navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
 

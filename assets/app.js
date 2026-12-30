@@ -1,7 +1,7 @@
 // SavAccount — the router and the frame of the pages.
 import { t, errorText } from './i18n.js';
 import { html, render, $, $$, api, state, refreshMe, ApiError, sheet, tap } from './core.js';
-import { phone, touch, inApp, installed, lead, drawLead, stepBack, forgetSteps, unwind, edges } from './phone.js';
+import { phone, touch, inApp, ownApp, installed, lead, drawLead, stepBack, forgetSteps, unwind, edges } from './phone.js';
 import { loginView, registerView, forgotView, resetView, linkView, qrApproveView, remembered, waiting } from './auth.js';
 import { authorizeView, logoutView } from './oauth.js';
 import { profileView, emailsView, securityView, appsView, activityView } from './account.js';
@@ -179,7 +179,7 @@ export async function route() {
   document.title = path === '/' ? 'SavAccount' : `${t(title)} · SavAccount`;
   // the sections of the account have an arrow only for who came from a service that waits (it wants the second step on)
   if (kind === 'account' && waiting()) lead('back', () => go(waiting()));
-  else if (kind === 'account' || path === '/authorize' || path === '/logout') lead();
+  else if (kind === 'account' || path === '/authorize' || path === '/logout' || (path === '/login' && ownApp && !waiting())) lead();
   else lead('back', () => goBack(BEFORE[path]?.() || (state.user ? '/account' : '/')));
   render(app, html`<div class="around" data-head></div><div class="${inside ? 'shell' : 'page'}">${inside ? sideMenu(path) : ''}<div class="view">${kind === 'admin' ? adminTabs(path) : ''}<main id="main" tabindex="-1" class="${kind}"><div class="wait"><sav-spinner label="${t('loading')}"></sav-spinner></div></main></div></div><div class="around" data-foot></div>`);
   dress(path, page);

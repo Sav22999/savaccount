@@ -3,6 +3,11 @@
 
 export const CHANGES = [
   {
+    version: '1.5.2', date: '2026-12-30', changes: [
+      ['fix', 'Dentro le app per iPhone la pagina dell’accesso non finisce più sotto l’orologio.', 'Inside the apps for iPhone the sign-in page no longer ends up under the clock.'],
+    ],
+  },
+  {
     version: '1.5.1', date: '2026-12-30', changes: [
       ['better', 'Nell’app SavAccount l’accesso è la prima schermata, senza una freccia che non porta da nessuna parte, e una richiesta dice che poi torni all’app che l’ha fatta.', 'In the SavAccount app signing in is the first screen, without an arrow that leads nowhere, and a request says that you then go back to the app that made it.'],
       ['better', 'Tra i dispositivi connessi e nelle attività, l’app si riconosce con il suo nome.', 'Among the signed-in devices and in the activity, the app is shown with its name.'],

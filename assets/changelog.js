@@ -3,6 +3,13 @@
 
 export const CHANGES = [
   {
+    version: '1.5.1', date: '2026-12-30', changes: [
+      ['better', 'Nell’app SavAccount l’accesso è la prima schermata, senza una freccia che non porta da nessuna parte, e una richiesta dice che poi torni all’app che l’ha fatta.', 'In the SavAccount app signing in is the first screen, without an arrow that leads nowhere, and a request says that you then go back to the app that made it.'],
+      ['better', 'Tra i dispositivi connessi e nelle attività, l’app si riconosce con il suo nome.', 'Among the signed-in devices and in the activity, the app is shown with its name.'],
+      ['fix', 'Con il testo molto grande le parole dei titoli e delle righe non si spezzano più.', 'With very large text the words of titles and rows are no longer broken.'],
+    ],
+  },
+  {
     version: '1.5.0', date: '2026-12-30', changes: [
       ['better', 'Sul telefono «Continua con SavAccount» si apre come una schermata dell’app: niente intestazione né piè di pagina, campi grandi, il pulsante sempre a portata e Annulla per tornare al servizio.', 'On a phone “Continue with SavAccount” opens like a screen of the app: no header or footer, large fields, the button always within reach and Cancel to go back to the service.'],
       ['better', 'Sul telefono la richiesta di un servizio sta in poco spazio: con quale account accedi, cosa riceverà con i valori veri, e Rifiuta e Consenti sempre visibili in basso.', 'On a phone the request of a service takes little space: the account you are using, what the service will get with the real values, and Deny and Allow always in sight at the bottom.'],

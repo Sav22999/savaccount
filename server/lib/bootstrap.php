@@ -276,7 +276,7 @@ function device_label(): string
 {
     $ua = user_agent();
     $browser = 'Browser';
-    foreach (['Edg' => 'Edge', 'OPR/' => 'Opera', 'Firefox' => 'Firefox', 'FxiOS' => 'Firefox', 'CriOS' => 'Chrome', 'Chrome' => 'Chrome', 'Safari' => 'Safari', 'curl' => 'curl'] as $k => $n) {
+    foreach (['SavAccountApp' => 'SavAccount', 'Edg' => 'Edge', 'OPR/' => 'Opera', 'Firefox' => 'Firefox', 'FxiOS' => 'Firefox', 'CriOS' => 'Chrome', 'Chrome' => 'Chrome', 'Safari' => 'Safari', 'curl' => 'curl'] as $k => $n) {
         if (stripos($ua, $k) !== false) { $browser = $n; break; }
     }
     $os = '';

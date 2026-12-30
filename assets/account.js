@@ -3,7 +3,7 @@ import { t, has } from './i18n.js';
 import { html, render, $, $$, api, apiUpload, shrinkPicture, state, toast, onSubmit, act, dialog, confirmBox, withSudo, sudoDialog, resend, date, dateTime, refreshMe, safeUrl, esc, saveFile, link, row, tap, group, choose, Cancelled, passkeysSupported, passkeyCreate } from './core.js';
 import { qrSvg } from './qr.js';
 import { logo } from './oauth.js';
-import { phone, touch } from './phone.js';
+import { phone, touch, ownApp } from './phone.js';
 
 /** Title of a page, with its action. On a phone the title is in the bar. */
 const head = (title, text, extra = '') => (phone.matches ? html`${text ? html`<p class="note">${text}</p>` : ''}${extra ? html`<div class="page-head">${extra}</div>` : ''}` : html`<div class="page-head"><sav-heading level="1" size="2" marker ${text ? html`subtitle="${text}"` : ''}>${title}</sav-heading>${extra}</div>`);
@@ -171,7 +171,7 @@ function securityRows(el, u, { sessions, passkeys, max, can }) {
     ${group(t('sec_2fa'), html`${way('totp', u.totp, 'smartphone')}${way('email2fa', u.email2fa, 'mail')}
       ${u.totp || u.email2fa || u.passkeys ? tap({ icon: 'key-round', title: t('recovery'), text: t('recovery_text', { n: u.recoveryCodes }), attr: 'data-recovery' }) : ''}`, t('sec_2fa_text'))}
     ${can || passkeys.length ? group(t('passkeys'), html`${passkeys.map((k) => tap({ icon: 'fingerprint-pattern', title: html`<span class="break">${k.name}</span>`, text: `${k.synced ? `${t('passkey_synced')} · ` : ''}${t('passkey_meta', { date: date(k.createdAt), used: k.lastUsedAt ? dateTime(k.lastUsedAt) : t('never') })}`, attr: `data-pk="${Number(k.id)}"` }))}
-      ${can && passkeys.length < max ? tap({ icon: 'plus', title: t('passkey_add'), attr: 'data-pk-add' }) : ''}`, passkeys.length >= max ? t('passkeys_full', { n: max }) : can ? t('passkeys_text') : t('passkeys_unsupported')) : group(t('passkeys'), '', t('passkeys_unsupported'))}
+      ${can && passkeys.length < max ? tap({ icon: 'plus', title: t('passkey_add'), attr: 'data-pk-add' }) : ''}`, passkeys.length >= max ? t('passkeys_full', { n: max }) : can ? t('passkeys_text') : t(ownApp ? 'passkeys_app' : 'passkeys_unsupported')) : group(t('passkeys'), '', t(ownApp ? 'passkeys_app' : 'passkeys_unsupported'))}
     ${group(t('sec_sessions'), html`${sessions.map((s) => tap({ icon: deviceIcon(s), title: s.device, text: `${s.current ? `${t('this_device')} · ` : ''}${s.ip} · ${t('last_seen', { date: dateTime(s.lastSeenAt) })}`, still: s.current, attr: s.current ? '' : `data-end="${Number(s.id)}"` }))}
       ${sessions.length > 1 ? tap({ icon: 'log-out', title: t('end_others'), danger: true, attr: 'data-others' }) : ''}`)}`);
 }
@@ -188,7 +188,7 @@ export async function securityView(el) {
       ${row({ icon: 'qr-code', title: t('qr_sec'), text: t('qr_sec_text'), end: html`<sav-button size="sm" appearance="outline" variant="neutral" href="/qr">${t('qr_sec_button')}</sav-button>` })}</sav-list>`, { attr: 'class="flush"' })}
     ${card(t('sec_2fa'), html`<sav-list>${way('totp', u.totp, 'smartphone')}${way('email2fa', u.email2fa, 'mail')}
       ${u.totp || u.email2fa || u.passkeys ? row({ icon: 'key-round', title: t('recovery'), text: t('recovery_text', { n: u.recoveryCodes }), end: html`<sav-button size="sm" appearance="outline" variant="neutral" data-recovery>${t('regenerate')}</sav-button>` }) : ''}</sav-list>`, { text: t('sec_2fa_text'), attr: 'class="flush"' })}
-    ${card(t('passkeys'), html`${can ? '' : html`<sav-alert variant="info">${t('passkeys_unsupported')}</sav-alert>`}${passkeys.length >= max ? html`<sav-alert variant="info">${t('passkeys_full', { n: max })}</sav-alert>` : ''}
+    ${card(t('passkeys'), html`${can ? '' : html`<sav-alert variant="info">${t(ownApp ? 'passkeys_app' : 'passkeys_unsupported')}</sav-alert>`}${passkeys.length >= max ? html`<sav-alert variant="info">${t('passkeys_full', { n: max })}</sav-alert>` : ''}
       ${passkeys.length ? html`<sav-list>${passkeys.map((k) => row({ icon: 'fingerprint-pattern', title: html`<span class="break">${k.name}</span> ${k.synced ? html`<sav-badge appearance="soft">${t('passkey_synced')}</sav-badge>` : ''}`,
         text: t('passkey_meta', { date: date(k.createdAt), used: k.lastUsedAt ? dateTime(k.lastUsedAt) : t('never') }),
         end: html`<sav-button size="sm" appearance="outline" variant="neutral" data-pk-rename="${k.id}">${t('rename')}</sav-button><sav-button size="sm" appearance="outline" variant="danger" data-pk-drop="${k.id}">${t('remove')}</sav-button>` }))}</sav-list>`

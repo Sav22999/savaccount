@@ -2,7 +2,7 @@
 import { t } from './i18n.js';
 import { html, render, $, $$, api, state, sudo, onSubmit, act, refreshMe, safeUrl, link, row, tap, group, confirmBox, Cancelled, date } from './core.js';
 import { loginView, frame, emblem, forget, keep } from './auth.js';
-import { touch, lead, unwind, edges } from './phone.js';
+import { touch, ownApp, lead, unwind, edges } from './phone.js';
 
 /** The request as the service sent it; a repeated parameter becomes a list, which the API refuses. */
 function requestFrom(search) {
@@ -75,9 +75,10 @@ function consent(el, r, { request, deny, again }, picked = null) {
   const c = r.client, need = r.scopes.filter((s) => s.required && s.scope !== 'openid'), opt = r.scopes.filter((s) => !s.required);
   const small = touch.matches, mail = r.scopes.some((s) => s.scope === 'email'), emailId = picked?.emailId || r.emailId;
   const on = (s) => (picked ? picked.scopes.includes(s.scope) : s.granted);
-  // where the answer goes: the site, the app or the program on this device (the name of a service is chosen by its owner)
+  // where the answer goes: the site, the app or the program on this device (the name of a service is chosen by its owner);
+  // the app of SavAccount has checked which app asks, and answers only to that one
   const to = r.redirect || {};
-  const back = to.kind === 'web' ? ['globe', t('consent_back_web', { host: to.name })] : to.kind === 'app' ? ['smartphone', t('consent_back_app', { app: to.name })] : ['monitor', t('consent_back_device')];
+  const back = ownApp ? ['smartphone', t('consent_back_asker')] : to.kind === 'web' ? ['globe', t('consent_back_web', { host: to.name })] : to.kind === 'app' ? ['smartphone', t('consent_back_app', { app: to.name })] : ['monitor', t('consent_back_device')];
   // allowed before, and with which address (with two or more addresses this page comes back at every sign-in)
   const was = r.authorized;
   const before = was ? ['badge-check', t('consent_authorized', { name: c.name, email: was.email }), was.since ? t('consent_since', { date: date(was.since) }) : ''] : ['sparkles', t('consent_first', { name: c.name })];

@@ -106,7 +106,7 @@ sav-otp::part(label) { justify-content: center; text-align: center; }
 .bar { position: sticky; top: 0; z-index: 50; display: grid; grid-template-columns: minmax(min-content, 1fr) auto minmax(min-content, 1fr); align-items: center; min-height: 52px;
   padding: 0 calc(.4rem + env(safe-area-inset-right)) 0 calc(.4rem + env(safe-area-inset-left)); border-bottom: 1px solid transparent; transition: border-color .15s; }
 .bar[data-over] { background: var(--sav-color-bg); border-color: var(--sav-color-border); }
-.bar-title { grid-column: 2; margin: 0; font-size: 1.06rem; font-weight: var(--sav-font-weight-bold); line-height: 1.2; text-align: center; overflow-wrap: anywhere; }
+.bar-title { grid-column: 2; margin: 0; font-size: 1.06rem; font-weight: var(--sav-font-weight-bold); line-height: 1.2; text-align: center; overflow-wrap: break-word; }
 .bar-end { grid-column: 3; justify-self: end; display: flex; }
 .bar-end sav-avatar { --size: 2.75rem; margin-inline-end: .4rem; }
 .bar-cancel::part(button) { padding-inline: .7rem; }
@@ -122,11 +122,11 @@ sav-otp::part(label) { justify-content: center; text-align: center; }
 .note { margin: 0 .2rem; font-size: var(--sav-font-size-sm); line-height: 1.45; color: var(--sav-color-text-muted); }
 .rows { display: block; min-width: 0; background: var(--sav-color-surface); border: var(--sav-border-width) solid var(--sav-color-border); }
 .rows sav-list-item::part(base) { flex-wrap: nowrap; min-height: 3.25rem; padding: .55rem .9rem; }
-.rows sav-list-item::part(title) { font-weight: var(--sav-font-weight-normal); }
+.rows sav-list-item::part(title) { font-weight: var(--sav-font-weight-normal); overflow-wrap: break-word; }
 .rows sav-list-item::part(description) { overflow-wrap: anywhere; }
 .rows sav-list-item[aria-busy] { opacity: .5; pointer-events: none; }
 .rows sav-list-item.danger { --sav-color-text: color-mix(in oklab, var(--sav-color-danger) 80%, currentColor); }
-.rows .value { flex: 0 1 auto; max-width: 58%; text-align: right; color: var(--sav-color-text-muted); overflow-wrap: anywhere; }
+.rows .value { flex: 0 1 auto; min-width: 0; max-width: 58%; text-align: right; color: var(--sav-color-text-muted); overflow-wrap: break-word; }
 /* the leaning square behind an icon */
 .tile, .emblem { position: relative; isolation: isolate; display: grid; place-items: center; width: 2rem; height: 2rem; font-size: 1.1rem; color: color-mix(in oklab, var(--tint, var(--sav-color-primary)) var(--sav-tint, 52%), var(--sav-color-text)); }
 .tile::before, .emblem::before { content: ""; position: absolute; inset: 0; z-index: -1; background: color-mix(in oklab, var(--tint, var(--sav-color-primary)) 15%, transparent); transform: rotate(-7deg); }
